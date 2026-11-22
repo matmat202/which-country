@@ -137,6 +137,12 @@ eq('pastDay refuses non-dates', ['2026-11-31', '2027-02-29', '2026-13-01', '26-1
 const played = new Set(['2026-10-29', '2026-10-28']);
 eq('missedDay skips played days', L.missedDay('2026-10-30', (d) => played.has(d)), '2026-10-27');
 eq('missedDay is yesterday when unplayed', L.missedDay('2026-10-30', () => false), '2026-10-29');
+// a sharer ahead in time zone: Tokyo's 23rd reaches California on its 22nd
+eq('linkDay takes tomorrow, earlier days, not today or later', ['2026-11-23', '2026-11-21', L.FIRST_DAY, '2026-11-22', '2026-11-24', '2026-12-01'].map((p) => L.linkDay(p, '2026-11-22')),
+  ['2026-11-23', '2026-11-21', L.FIRST_DAY, null, null, null]);
+eq('linkDay crosses a month and a year end', [L.linkDay('2026-12-01', '2026-11-30'), L.linkDay('2027-01-01', '2026-12-31'), L.linkDay('2026-11-31', '2026-11-30')], ['2026-12-01', '2027-01-01', null]);
+eq('linkDay refuses non-dates and before first', ['', null, '2026-11-23x', '2026-10-25'].map((p) => L.linkDay(p, '2026-11-22')), [null, null, null, null]);
+eq('linkDay honours a later first day', [L.linkDay('2026-11-02', '2026-11-16', '2026-11-03'), L.linkDay('2026-11-03', '2026-11-02', '2026-11-03'), L.linkDay('2026-11-02', '2026-11-01', '2026-11-03')], [null, '2026-11-03', null]);
 eq('pastDay honours a later first day', ['2026-11-02', '2026-11-03'].map((p) => L.pastDay(p, '2026-11-16', '2026-11-03')), [null, '2026-11-03']);
 eq('missedDay stops at a later first day', [L.missedDay('2026-11-04', (d) => d === '2026-11-03', '2026-11-03'), L.missedDay('2026-11-04', () => false, '2026-11-03')], [null, '2026-11-03']);
 eq('missedDay stops at the first day', [L.missedDay('2026-10-30', () => true), L.missedDay(L.FIRST_DAY, () => false)], [null, null]);

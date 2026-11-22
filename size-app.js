@@ -1,6 +1,6 @@
 // Mercator Trap — the page. Pure logic lives in size-logic.js (and the day machinery in country-logic.js).
 import * as S from './size-logic.js';
-import { dayKey, prevDay, pastDay, missedDay, streak, bestStreak, record, shareLink } from './country-logic.js';
+import { dayKey, prevDay, nextDay, linkDay, missedDay, streak, bestStreak, record, shareLink } from './country-logic.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -12,12 +12,13 @@ const BOX = 184; // px of the 200-px viewBox a country may fill
 let CS = null, P = null;
 let game = null; // { key, day, practice, past, rounds, picks, showing }
 
-// `past` is an earlier day's ten (from ?day=): saved, shareable, in the record, outside the streak.
-function start(practice, past = null) {
-  const day = past || dayKey();
+// `linked` is a ?day= ten (linkDay): an earlier day's is saved, shareable, in the record and
+// outside the streak; tomorrow's (a sharer ahead in time zone) joins wcm:days for tomorrow.
+function start(practice, linked = null) {
+  const today = dayKey(), day = linked || today;
   const key = practice ? `practice-${Date.now().toString(36)}` : day;
-  game = { key, day, practice, past: !!past && !practice, rounds: S.roundsFor(CS, key, S.ROUNDS, P), picks: practice ? [] : store.get('wcm:' + day, []) };
-  $('daily').hidden = !practice && !game.past;
+  game = { key, day, practice, past: !practice && day < today, ahead: !practice && day > today, rounds: S.roundsFor(CS, key, S.ROUNDS, P), picks: practice ? [] : store.get('wcm:' + day, []) };
+  $('daily').hidden = !practice && !game.past && !game.ahead;
   render();
 }
 
@@ -120,11 +121,12 @@ function next() {
 
 function drawEnd() {
   const m = marks(), score = m.filter(Boolean).length;
-  $('endday').textContent = game.practice ? 'Practice ten' : `${game.past ? 'Earlier' : 'Today\'s'} ten · ${game.day}`;
+  $('endday').textContent = game.practice ? 'Practice ten' : `${game.past ? 'Earlier' : game.ahead ? 'Tomorrow\'s' : 'Today\'s'} ten · ${game.day}`;
   $('score').textContent = `${score} / ${m.length}`;
   const s = streak(store.get('wcm:days', []), game.day);
   $('streak').textContent = game.practice ? 'Practice rounds do not count toward your streak.'
     : game.past ? 'Earlier days do not count toward your streak.'
+    : game.ahead ? 'Already today where the link came from. It joins your streak tomorrow.'
     : `${s === 1 ? 'First day of a streak' : `${s}-day streak`}. A new ten tomorrow.`;
   const traps = game.rounds.map((_, k) => at(k)).filter(({ A, B }) => S.isTrap(A, B)).length;
   const fell = game.rounds.filter((_, k) => { const { A, B } = at(k); return S.isTrap(A, B) && !m[k]; }).length;
@@ -133,7 +135,7 @@ function drawEnd() {
   $('share').hidden = game.practice;
   const miss = game.practice ? null : missedDay(game.day, (d) => store.get('wcm:' + d, []).length >= game.rounds.length, S.FIRST_DAY);
   $('earlier').hidden = !miss;
-  if (miss) { $('earlier').href = `?day=${miss}`; $('earlier').textContent = miss === prevDay(dayKey()) ? "Missed yesterday? Play yesterday's ten" : `Play the ten from ${miss}`; }
+  if (miss) { $('earlier').href = `?day=${miss}`; $('earlier').textContent = miss === dayKey() ? "Play today's ten" : miss === prevDay(dayKey()) ? "Missed yesterday? Play yesterday's ten" : `Play the ten from ${miss}`; }
   $('copied').textContent = '';
   $('recap').replaceChildren(...game.rounds.map((_, k) => {
     const { A, B } = at(k);
@@ -155,7 +157,7 @@ function drawRecord(score) {
   $('rec').hidden = game.practice;
   if (game.practice) return;
   const scores = [];
-  for (let d = dayKey(); d >= S.FIRST_DAY; d = prevDay(d)) {
+  for (let d = nextDay(dayKey()); d >= S.FIRST_DAY; d = prevDay(d)) { // from tomorrow: a ten played ahead via ?day=
     const s = S.dayScore(CS, d, store.get('wcm:' + d, null), P);
     if (s != null) scores.push(s);
   }
@@ -198,9 +200,9 @@ document.addEventListener('keydown', (e) => {
 fetch('data/shapes.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
   CS = d.countries; P = S.pairs(CS);
   $('count').textContent = CS.length.toLocaleString('en-US');
-  const past0 = pastDay(new URLSearchParams(location.search).get('day'), dayKey(), S.FIRST_DAY);
-  if (!past0 && location.search) history.replaceState(null, '', location.pathname); // a shared link opened on its own day
-  start(false, past0);
+  const day0 = linkDay(new URLSearchParams(location.search).get('day'), dayKey(), S.FIRST_DAY);
+  if (!day0 && location.search) history.replaceState(null, '', location.pathname); // a shared link opened on its own day
+  start(false, day0);
 }).catch((e) => {
   $('round').textContent = '';
   $('out').textContent = `Could not load the outlines (${e.message}). Reload to try again.`;

@@ -168,6 +168,14 @@ export function pastDay(param, today, first = FIRST_DAY) {
   return param >= first && param < today ? param : null;
 }
 
+// The day a shared ?day= link plays: an earlier day (pastDay), or tomorrow. Time zones
+// put a sharer up to a day ahead: a link from Tokyo on its 23rd reaches California on the
+// 22nd, and refusing it served the friend a different ten from the one being compared.
+// Today, and anything later than tomorrow, is null.
+export function linkDay(param, today, first = FIRST_DAY) {
+  return pastDay(param, today, first) ?? (param === nextDay(today) && param >= first ? param : null);
+}
+
 // The latest day before `from` whose ten is unfinished, back to `first`; null if none.
 // `done(day)` says whether that day's ten was played to the end.
 export function missedDay(from, done, first = FIRST_DAY) {

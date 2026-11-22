@@ -10,19 +10,20 @@ const store = {
 let POOL = null, M = {};
 let game = null; // { key, day, practice, rounds, picks, showing }
 
-// `past` is an earlier day's ten (from ?day=): saved, shareable, outside the streak.
+// `linked` is a ?day= ten (linkDay): an earlier day's is saved and shareable but outside the
+// streak; tomorrow's (a sharer ahead in time zone) joins wc:days, so it counts once it is today.
 // Each pool file is fetched once; a day before L.FRESH_FROM is dealt from the one it was played on.
 const pools = {};
 const loadPool = (f) => (pools[f] ??= fetch(f).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch((e) => { delete pools[f]; throw e; }));
 
-async function start(practice, past = null) {
-  const day = past || L.dayKey();
+async function start(practice, linked = null) {
+  const today = L.dayKey(), day = linked || today;
   const key = practice ? `practice-${Date.now().toString(36)}` : day;
   try { POOL = await loadPool(L.poolFile(key)); } catch (e) { fail(e); return; }
   M = Object.fromEntries(POOL.metrics.map((m) => [m.id, m]));
   $('count').textContent = POOL.countries.length.toLocaleString('en-US');
-  game = { key, day, practice, past: !!past && !practice, rounds: L.roundsFor(POOL, key), picks: practice ? [] : store.get('wc:' + day, []) };
-  $('daily').hidden = !practice && !game.past;
+  game = { key, day, practice, past: !practice && day < today, ahead: !practice && day > today, rounds: L.roundsFor(POOL, key), picks: practice ? [] : store.get('wc:' + day, []) };
+  $('daily').hidden = !practice && !game.past && !game.ahead;
   render();
 }
 
@@ -133,17 +134,18 @@ function drawBars(m, a, b) {
 
 function drawEnd() {
   const m = marks(), score = m.filter(Boolean).length;
-  $('endday').textContent = game.practice ? 'Practice ten' : `${game.past ? 'Earlier' : 'Today\'s'} ten · ${game.day}`;
+  $('endday').textContent = game.practice ? 'Practice ten' : `${game.past ? 'Earlier' : game.ahead ? 'Tomorrow\'s' : 'Today\'s'} ten · ${game.day}`;
   $('score').textContent = `${score} / ${m.length}`;
   const s = L.streak(store.get('wc:days', []), game.day);
   $('streak').textContent = game.practice ? 'Practice rounds do not count toward your streak.'
     : game.past ? 'Earlier days do not count toward your streak.'
+    : game.ahead ? 'Already today where the link came from. It joins your streak tomorrow.'
     : `${s === 1 ? 'First day of a streak' : `${s}-day streak`}. A new ten tomorrow.`;
   $('share').hidden = game.practice;
   drawRecord(score);
   const miss = game.practice ? null : L.missedDay(game.day, (k) => store.get('wc:' + k, []).length >= game.rounds.length);
   $('earlier').hidden = !miss;
-  if (miss) { $('earlier').href = `?day=${miss}`; $('earlier').textContent = miss === L.prevDay(L.dayKey()) ? "Missed yesterday? Play yesterday's ten" : `Play the ten from ${miss}`; }
+  if (miss) { $('earlier').href = `?day=${miss}`; $('earlier').textContent = miss === L.dayKey() ? "Play today's ten" : miss === L.prevDay(L.dayKey()) ? "Missed yesterday? Play yesterday's ten" : `Play the ten from ${miss}`; }
   $('copied').textContent = '';
   $('recap').replaceChildren(...game.rounds.map((_, k) => {
     const { m: met, a, b } = at(k);
@@ -165,7 +167,7 @@ function drawRecord(score) {
   $('rec').hidden = game.practice;
   if (game.practice) return;
   const g = game, days = [];
-  for (let d = L.dayKey(); d >= L.FIRST_DAY; d = L.prevDay(d)) {
+  for (let d = L.nextDay(L.dayKey()); d >= L.FIRST_DAY; d = L.prevDay(d)) { // from tomorrow: a ten played ahead via ?day=
     const picks = store.get('wc:' + d, null);
     if (picks && picks.length >= L.ROUNDS) days.push([d, picks]);
   }
@@ -217,7 +219,7 @@ function fail(e) {
 }
 
 // A shared link carries ?day=; opened on that day it is today's ten, so drop it from the
-// address, or the tab would replay this date tomorrow.
-const past0 = L.pastDay(new URLSearchParams(location.search).get('day'), L.dayKey());
-if (!past0 && location.search) history.replaceState(null, '', location.pathname);
-start(false, past0);
+// address, or the tab would replay this date tomorrow. A day ahead is kept (linkDay).
+const day0 = L.linkDay(new URLSearchParams(location.search).get('day'), L.dayKey());
+if (!day0 && location.search) history.replaceState(null, '', location.pathname);
+start(false, day0);
