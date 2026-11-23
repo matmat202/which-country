@@ -157,6 +157,9 @@ eq('ordinal: the teens are th, the rest follow the last digit', [1, 2, 3, 4, 10,
   const S = { values: { net: [99, 85.4, 84.6, 84.4] } };
   eq('place: ranked as shown', [0, 1, 2, 3].map((i) => L.place(S, 'net', i).k), [1, 2, 2, 4]);
 }
+// co2 changes digits at 0.1, 1 and 10; it rounds once, so 0.1449 is 0.14, not 0.145 -> 0.15
+eq('co2 at its edges', [0.1, 1, 1.5, 0.1449, 0.0999].map((v) => L.fmt('co2', v)), ['0.10 tonnes', '1.0 tonnes', '1.5 tonnes', '0.14 tonnes', '0.100 tonnes']);
+eq('times: 10 is the first whole "times"', [L.times(100, 10), L.times(105, 10), L.times(99.4, 10)], ['10 times as high', '11 times as high', '9.9 times as high']);
 // --- the shipped pool ---------------------------------------------------------------------
 // facts.json sits in test/ here and beside this file in the published copy.
 const poolFile = here('./data/pool.json'), factFile = existsSync(here('./facts.json')) ? here('./facts.json') : here('../test/facts.json');
