@@ -23,6 +23,11 @@ eq('areas to two figures', [S.fmtArea(16635777), S.fmtArea(2190190), S.fmtArea(5
   ['17 million km²', '2.2 million km²', '590,000 km²', '64,000 km²', '20,000 km²']);
 eq('times', [S.times(1.19), S.times(2.5), S.times(16.53), S.times(1.951)], ['19%', '2.5 times', '17 times', '2.0 times']);
 eq('the edges: a million km² and 1.95x are the bigger form', [S.fmtArea(1e6), S.fmtArea(999999), S.times(1.95), S.times(1.9499)], ['1.0 million km²', '1.0 million km²', '2.0 times', '95%']);
+// The three edges above those: ten million km² and 10x drop the decimal, and the equator
+// is north. Each was unguarded — 1e6 and 1.95 were tested, 1e7, 10x and 0° were not.
+eq('the edges above: 10 million km² and 10x lose the decimal, 0° is north',
+  [S.fmtArea(1e7), S.fmtArea(9.9e6), S.times(10), S.times(10.4), S.latText(0), S.latText(-0.2)],
+  ['10 million km²', '9.9 million km²', '10 times', '10 times', '0°N', '0°S']);
 eq('latitude', [S.latText(55.4), S.latText(-7.2), S.latText(0.2)], ['55°N', '7°S', '0°N']);
 eq('bigger both ways', [S.biggerIndex(3, 2), S.biggerIndex(2, 3)], [0, 1]);
 eq('right and wrong picks', [S.isRight(3, 2, 0), S.isRight(3, 2, 1), S.isRight(2, 3, 1)], [true, false, true]);
