@@ -58,6 +58,23 @@ export function ranks(pool) {
   return out;
 }
 
+// Where country i stands on metric id, counted from the highest: 1 + how many show a higher
+// number. Ranked as shown, so two countries the page shows as 85% share a place instead of
+// reading 40th and 44th. n counts only the countries that have the number.
+export function place(pool, id, i) {
+  const v = pool.values[id];
+  if (v[i] == null) return null;
+  const me = fmt(id, v[i]);
+  let k = 1, n = 0;
+  for (const x of v) { if (x == null) continue; n++; if (x > v[i] && fmt(id, x) !== me) k++; }
+  return { k, n };
+}
+
+export function ordinal(k) {
+  const t = k % 100, u = k % 10;
+  return `${k}${t >= 11 && t <= 13 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'}`;
+}
+
 export function fits(pool, R, id, i, j, [lo, hi]) {
   const v = pool.values[id], { r, n } = R[id];
   if (v[i] == null || v[j] == null) return false;

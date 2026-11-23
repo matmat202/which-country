@@ -147,6 +147,16 @@ eq('pastDay honours a later first day', ['2026-11-02', '2026-11-03'].map((p) => 
 eq('missedDay stops at a later first day', [L.missedDay('2026-11-04', (d) => d === '2026-11-03', '2026-11-03'), L.missedDay('2026-11-04', () => false, '2026-11-03')], [null, '2026-11-03']);
 eq('missedDay stops at the first day', [L.missedDay('2026-10-30', () => true), L.missedDay(L.FIRST_DAY, () => false)], [null, null]);
 
+eq('ordinal: the teens are th, the rest follow the last digit', [1, 2, 3, 4, 10, 11, 12, 13, 14, 21, 22, 23, 101, 111, 112, 113, 121, 160].map(L.ordinal),
+  ['1st', '2nd', '3rd', '4th', '10th', '11th', '12th', '13th', '14th', '21st', '22nd', '23rd', '101st', '111th', '112th', '113th', '121st', '160th']);
+{ // place counts from the highest, shares a tie, and skips a country without the number
+  const P = { values: { net: [50, 90, null, 50, 10, 95] } };
+  eq('place: from the highest, ties shared, missing skipped', [0, 1, 2, 3, 4, 5].map((i) => L.place(P, 'net', i)),
+    [{ k: 3, n: 5 }, { k: 2, n: 5 }, null, { k: 3, n: 5 }, { k: 5, n: 5 }, { k: 1, n: 5 }]);
+  // 85.4 and 84.6 both show as 85%: they share 2nd, and 84.4 (84%) is 4th, not 2nd
+  const S = { values: { net: [99, 85.4, 84.6, 84.4] } };
+  eq('place: ranked as shown', [0, 1, 2, 3].map((i) => L.place(S, 'net', i).k), [1, 2, 2, 4]);
+}
 // --- the shipped pool ---------------------------------------------------------------------
 // facts.json sits in test/ here and beside this file in the published copy.
 const poolFile = here('./data/pool.json'), factFile = existsSync(here('./facts.json')) ? here('./facts.json') : here('../test/facts.json');
@@ -167,6 +177,11 @@ if (existsSync(poolFile) && existsSync(factFile)) {
       ok(`shipped ${m.id}: ${c} is ${want}`, Math.abs(v[at[c]] - want) <= Math.abs(want) * 1e-4, v[at[c]]);
       eq(`shipped ${m.id}: ${c} shows as the source rounds`, L.fmt(m.id, v[at[c]]), L.fmt(m.id, want));
     }
+    for (const c of Object.keys(F.values[m.id])) { // counted from facts.json's numbers, not the pool's
+      const all = Object.values(F.all[m.id]), me = L.fmt(m.id, F.all[m.id][c]);
+      eq(`shipped ${m.id}: ${c}'s place`, L.place(P, m.id, at[c]), { k: 1 + all.filter((x) => L.fmt(m.id, x) !== me && x > F.all[m.id][c]).length, n: all.length });
+    }
+    eq(`shipped ${m.id}: ${F.top[m.id]} is 1st`, L.place(P, m.id, at[F.top[m.id]]).k, 1);
     eq(`shipped ${m.id}: the highest is ${F.top[m.id]}`, Math.max(...v.filter((x) => x != null)), v[at[F.top[m.id]]]);
     ok(`shipped ${m.id}: a question and a source`, /\?$/.test(m.ask) && m.source && /^https:\/\/ourworldindata\.org\/grapher\//.test(m.url), JSON.stringify(m));
   }

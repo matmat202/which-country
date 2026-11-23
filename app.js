@@ -39,7 +39,7 @@ function save() {
 // One round as the page needs it: the metric, and both sides' names and values.
 const at = (k) => {
   const x = game.rounds[k], m = M[x.m], v = POOL.values[x.m];
-  return { m, a: { name: POOL.countries[x.a][0], v: v[x.a] }, b: { name: POOL.countries[x.b][0], v: v[x.b] } };
+  return { m, a: { name: POOL.countries[x.a][0], v: v[x.a], i: x.a }, b: { name: POOL.countries[x.b][0], v: v[x.b], i: x.b } };
 };
 const marks = () => game.picks.map((p, k) => { const { a, b } = at(k); return L.isRight(a.v, b.v, p); });
 
@@ -122,7 +122,10 @@ function drawBars(m, a, b) {
     const n = document.createElement('span'); n.textContent = c.name;
     const t = document.createElement('div'); t.className = 'track';
     const f = document.createElement('div'); f.className = 'fill'; f.style.width = `${Math.max(1, (100 * c.v) / top)}%`;
-    t.append(f); row.append(n, t);
+    const p = L.place(POOL, m.id, c.i), q = document.createElement('em');
+    q.textContent = p ? `${L.ordinal(p.k)} of ${p.n}` : '';
+    if (p) q.title = `${L.ordinal(p.k)} highest of the ${p.n} countries with this number`;
+    t.append(f); row.append(n, t, q);
     return row;
   });
   const note = document.createElement('p'); note.className = 'note';
