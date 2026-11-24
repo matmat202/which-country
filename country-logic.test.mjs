@@ -159,6 +159,12 @@ eq('ordinal: the teens are th, the rest follow the last digit', [1, 2, 3, 4, 10,
 }
 // co2 changes digits at 0.1, 1 and 10; it rounds once, so 0.1449 is 0.14, not 0.145 -> 0.15
 eq('co2 at its edges', [0.1, 1, 1.5, 0.1449, 0.0999].map((v) => L.fmt('co2', v)), ['0.10 tonnes', '1.0 tonnes', '1.5 tonnes', '0.14 tonnes', '0.100 tonnes']);
+// ...and at 10 itself, which the line above names but never checked: above 10 the number is
+// shown as it is, below it is cut to two significant figures first. 10.5 reads 10.5, not 11.0.
+// (mutwatch survivor, 2026-11-23: moving the 10 to 11 changed nothing any test or sweep saw --
+// the sweep samples 10**e every 0.05, so it jumps 10 -> 11.22 and never lands inside.)
+eq('co2 just above 10 keeps its own digit', [9.96, 10, 10.05, 10.5, 10.94, 10.99].map((v) => L.fmt('co2', v)),
+  ['10.0 tonnes', '10.0 tonnes', '10.1 tonnes', '10.5 tonnes', '10.9 tonnes', '11.0 tonnes']);
 eq('times: 10 is the first whole "times"', [L.times(100, 10), L.times(105, 10), L.times(99.4, 10)], ['10 times as high', '11 times as high', '9.9 times as high']);
 // --- the shipped pool ---------------------------------------------------------------------
 // facts.json sits in test/ here and beside this file in the published copy.
