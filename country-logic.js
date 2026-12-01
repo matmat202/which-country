@@ -75,10 +75,21 @@ export function ordinal(k) {
   return `${k}${t >= 11 && t <= 13 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'}`;
 }
 
-export function fits(pool, R, id, i, j, [lo, hi]) {
+// The last rounds also cap how many times the one number is the other (2026-12-01). A few
+// places apart is neck and neck in the middle of a ranking but not at its heavy top: China
+// and Brazil are five places apart in population and 6.7 times apart, and 6% of rounds 8-10
+// were 2 times or more (population, CO2). CLOSE[k] is round k+1's cap; Infinity is none.
+export const CLOSE = [Infinity, Infinity, Infinity, Infinity, Infinity, Infinity, Infinity, 2, 1.6, 1.35];
+// A saved pick is a side, so the cap starts on a day no time zone had reached when it
+// shipped (a tomorrow link is honoured, so not 12-02). Earlier days deal as they were served.
+export const CLOSE_FROM = '2026-12-03';
+export const capped = (key) => !(/^\d{4}-\d{2}-\d{2}$/.test(key) && key < CLOSE_FROM);
+
+export function fits(pool, R, id, i, j, [lo, hi], cap = Infinity) {
   const v = pool.values[id], { r, n } = R[id];
   if (v[i] == null || v[j] == null) return false;
   const d = Math.abs(r[i] - r[j]) / (n - 1);
+  if (cap !== Infinity && !(Math.max(v[i], v[j]) / Math.min(v[i], v[j]) <= cap)) return false; // x / 0 is never under a cap
   return d >= lo && d <= hi && fmt(id, v[i]) !== fmt(id, v[j]);
 }
 
@@ -110,14 +121,15 @@ export function roundsFor(pool, seedStr, n = ROUNDS) {
   for (let k = 0; k < n; k++) {
     const id = order[k];
     let [lo, hi] = BANDS[Math.min(k, BANDS.length - 1)];
+    let cap = capped(seedStr) ? CLOSE[Math.min(k, CLOSE.length - 1)] : Infinity;
     let pair = null;
     for (let widen = 0; !pair && widen < 6; widen++) {
       for (let t = 0; t < 4000 && !pair; t++) {
         const i = draw(r, N), j = draw(r, N);
         if (i === j || used.has(i) || used.has(j)) continue;
-        if (fits(pool, R, id, i, j, [lo, hi])) pair = r() < 0.5 ? [i, j] : [j, i];
+        if (fits(pool, R, id, i, j, [lo, hi], cap)) pair = r() < 0.5 ? [i, j] : [j, i];
       }
-      lo /= 2; hi = Math.min(1, hi * 2);
+      lo /= 2; hi = Math.min(1, hi * 2); cap *= 2;
     }
     if (!pair) continue;
     used.add(pair[0]); used.add(pair[1]);

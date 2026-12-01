@@ -86,6 +86,23 @@ eq('every pair is in its band', day.map((x, k) => gap(x) >= L.BANDS[k][0] && gap
 eq('no pair shows the same number', day.every((x) => L.fmt(x.m, fake.values[x.m][x.a]) !== L.fmt(x.m, fake.values[x.m][x.b])), true);
 eq('fits at both edges', [L.fits(fake, R, 'kids', R.kids.r.indexOf(0), R.kids.r.indexOf(N - 1), [1, 1]),
   L.fits(fake, R, 'kids', R.kids.r.indexOf(0), R.kids.r.indexOf(N - 1), [0, 0.99])], [true, false]);
+eq('the closeness caps, as designed', [L.CLOSE, L.CLOSE_FROM], [[Infinity, Infinity, Infinity, Infinity, Infinity, Infinity, Infinity, 2, 1.6, 1.35], '2026-12-03']);
+eq('capped from CLOSE_FROM on, and practice always', ['2026-10-26', '2026-12-02', '2026-12-03', '2027-05-01', 'practice-mhx2a9', 's1'].map(L.capped), [false, false, true, true, true, true]);
+{
+  const two = { countries: [['a', 'A'], ['b', 'B'], ['c', 'C']], metrics: [{ id: 'kids' }], values: { kids: [2, 4, 0] } };
+  const T = L.ranks(two);
+  eq('the cap: twice is in at 2, out at 1.99; none at Infinity; a zero never fits a cap',
+    [L.fits(two, T, 'kids', 0, 1, [0, 1], 2), L.fits(two, T, 'kids', 1, 0, [0, 1], 1.99), L.fits(two, T, 'kids', 0, 1, [0, 1]), L.fits(two, T, 'kids', 0, 2, [0, 1]), L.fits(two, T, 'kids', 0, 2, [0, 1], 1e9)],
+    [true, false, true, true, false]);
+}
+{
+  // `fake` kids run 1 to 6.95, so a rank band alone lets a late pair be 1.5 times apart.
+  const ratio = (x) => { const v = fake.values[x.m]; return Math.max(v[x.a], v[x.b]) / Math.min(v[x.a], v[x.b]); };
+  const late = (key) => Array.from({ length: 40 }, (_, k) => L.roundsFor(fake, `${key}${k}`)).flatMap((d) => d.slice(7).map((x, k) => ratio(x) <= L.CLOSE[7 + k]));
+  eq('capped days: every late pair within its cap', late('s').every(Boolean), true);
+  const uncapped = Array.from({ length: 40 }, (_, k) => L.roundsFor(fake, `2026-11-${String(k % 28 + 1).padStart(2, '0')}`)).flatMap((d) => d.slice(7).map((x, k) => ratio(x) <= L.CLOSE[7 + k]));
+  ok('served days keep their uncapped deal (some late pair over a cap)', uncapped.some((x) => !x), uncapped.filter((x) => !x).length);
+}
 const look = { countries: [['a', 'A'], ['b', 'B'], ['c', 'C']], metrics: [{ id: 'net' }], values: { net: [84.6, 85.2, 10] } };
 eq('fits refuses two that show the same number', [L.fits(look, L.ranks(look), 'net', 0, 1, [0, 1]), L.fits(look, L.ranks(look), 'net', 0, 2, [0, 1])], [false, true]);
 // --- the record (played, average, best streak, distribution) ---------------------------
@@ -248,11 +265,18 @@ if (existsSync(poolFile) && existsSync(factFile)) {
     const days = []; for (let d = '2026-10-26'; days.length < 731; ) { days.push(d); const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10); }
     const h = (await import('node:crypto')).createHash('sha256');
     for (const d of days) h.update(d + JSON.stringify(L.roundsFor(P1, d)));
-    eq('two years of tens from launch, unchanged', h.digest('hex'), 'b9b0a048f7d75d18482c46968cd3e404bba91b3797832fc3b8961f2be2ca2c4f');
+    eq('two years of tens from launch, unchanged', h.digest('hex'), 'fbd35cc1e714eb25aca3707b92c835a5e02327f5bcdf0dc98dcbc077bef35931');
+    // The caps (CLOSE_FROM) moved both hashes on 2026-12-01; every day before CLOSE_FROM
+    // still deals what it dealt before them (this hash was taken from the pre-cap code).
+    const e = (await import('node:crypto')).createHash('sha256');
+    for (const d of days.filter((d) => d < L.CLOSE_FROM)) e.update(d + JSON.stringify(L.roundsFor(L.poolFile(d) === 'data/pool-1.json' ? P1 : P, d)));
+    eq('every day before the caps, dealt as before them', e.digest('hex'), 'e260610dea27063a34035943e55cf0aad8b9cd5e1a2711480a2a0826df9d774f');
+    const over = days.filter((d) => d >= L.CLOSE_FROM).flatMap((d) => L.roundsFor(P, d).filter((x, k) => Math.max(P.values[x.m][x.a], P.values[x.m][x.b]) / Math.min(P.values[x.m][x.a], P.values[x.m][x.b]) > L.CLOSE[k]).map((x) => d + ' ' + x.m));
+    eq('shipped: no late round from CLOSE_FROM on is further apart than its cap', over, []);
     // The deal players get: launch pool before FRESH_FROM, the fresh one from then on.
     const g = (await import('node:crypto')).createHash('sha256');
     for (const d of days) g.update(d + JSON.stringify(L.roundsFor(L.poolFile(d) === 'data/pool-1.json' ? P1 : P, d)));
-    eq('two years of tens as dealt, unchanged', g.digest('hex'), 'd13d00ad870cccbde4cdda633c705b489af4f895f0e85d8dcd895ae20a22cd76');
+    eq('two years of tens as dealt, unchanged', g.digest('hex'), '11cb1086be09714c964356420e7a75caa79d0d23153bec4b3d7a80ebcd50c8bb');
   }
 } else ok('shipped: site/data/pool.json and test/facts.json exist (run build.py, test/facts.py)', false);
 
