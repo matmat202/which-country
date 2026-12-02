@@ -166,6 +166,17 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
   eq('served days: 30, launch to 2026-12-02', [served.length, served.at(-1)], [30, '2026-12-02']);
   eq('every served day deals as before FRESH_FROM', served.filter((d) => JSON.stringify(S.dayRounds(CS, d, SP)) !== JSON.stringify(S.roundsFor(CS, d, S.ROUNDS, SP))), []);
   eq('pair counts', [SP.traps.length, SP.honest.length], [358, 861]);
+  // keyOf compares the two areas, and its tie-break is unreachable BY CONSTRUCTION, not by
+  // luck of the table: pairs() drops anything under TRUE_GAP, so no dealt pair can have equal
+  // areas. Measured 2026-12-02 (bin/mutwatch): 0 ties in 6,595 keyOf calls, over the shipped
+  // pool and over pools built with duplicate areas. Asserted so that lowering TRUE_GAP to 1
+  // reds here instead of silently making an accepted equivalent mutant live again.
+  {
+    const ratio = ([a, b]) => CS[a].t / CS[b].t;
+    const all = [...SP.traps, ...SP.honest];
+    ok('every pair is TRUE_GAP apart, so no dealt pair can tie', Math.min(...all.map(ratio)) >= S.TRUE_GAP, Math.min(...all.map(ratio)));
+    ok('TRUE_GAP is above 1, which is what makes the tie unreachable', S.TRUE_GAP > 1, S.TRUE_GAP);
+  }
   // The record re-scores each finished day. Scored here from the served codes and the raw areas.
   const code = Object.fromEntries(CS.map((c) => [c.code, c]));
   const want = (d, picks) => SERVED[d].split(' ').reduce((n, ab, k) => { const [A, B] = ab.split('/').map((x) => code[x]); return n + ((A.t >= B.t ? 0 : 1) === picks[k] ? 1 : 0); }, 0);
