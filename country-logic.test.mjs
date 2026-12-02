@@ -141,8 +141,21 @@ eq('more rounds than bands: the rest use the last band', L.roundsFor(fake, 'n', 
 // boundary. Each seed was searched for: it tells one widening or try-count change apart.
 const sparse = { countries: Array.from({ length: N }, (_, i) => [`C${i}`, `C${i}`]), metrics: [{ id: 'kids' }, { id: 'net' }],
   values: { kids: Array.from({ length: N }, (_, i) => (i > 70 ? 1 + i / 50 : null)), net: Array.from({ length: N }, (_, i) => (i % 9 ? null : i)) } };
-eq('widening and try counts, pinned on searched seeds', Object.fromEntries(['w0', 'w1', 'w8', 'w15', 'w92', 'w127', 'w242'].map((s) => [s, L.roundsFor(sparse, s).map((x) => [x.m[0], x.a, x.b])])),
-  {'w0': [['n', 72, 0], ['k', 89, 109], ['n', 81, 45], ['k', 93, 77], ['n', 63, 27], ['k', 92, 86], ['n', 36, 18], ['k', 90, 85], ['n', 54, 9], ['k', 73, 74]], 'w1': [['k', 110, 82], ['n', 72, 0], ['k', 93, 75], ['n', 9, 45], ['k', 88, 79], ['n', 27, 36], ['k', 80, 84], ['n', 54, 18], ['k', 92, 90], ['n', 81, 63]], 'w8': [['n', 0, 72], ['k', 110, 80], ['n', 54, 9], ['k', 75, 87], ['n', 63, 36], ['k', 77, 83], ['n', 18, 45], ['k', 85, 90], ['n', 108, 99], ['k', 73, 71]], 'w15': [['n', 0, 63], ['k', 73, 100], ['n', 54, 9], ['k', 102, 82], ['n', 45, 18], ['k', 106, 93], ['n', 36, 27], ['k', 90, 86], ['k', 76, 78]], 'w92': [['n', 0, 108], ['k', 74, 97], ['n', 9, 45], ['k', 88, 107], ['n', 36, 81], ['k', 92, 82], ['n', 99, 72], ['k', 85, 79], ['n', 18, 27], ['k', 73, 75]], 'w127': [['n', 81, 18], ['k', 87, 111], ['n', 36, 0], ['k', 92, 72], ['n', 27, 54], ['k', 94, 82], ['n', 9, 45], ['k', 75, 71], ['k', 88, 90]], 'w242': [['n', 72, 0], ['k', 73, 104], ['n', 63, 18], ['k', 96, 81], ['n', 45, 9], ['k', 79, 71], ['n', 54, 36], ['k', 78, 74], ['k', 75, 76]]});
+eq('widening and try counts, pinned on searched seeds', Object.fromEntries(['w0', 'w1', 'w8', 'w15', 'w92', 'w127', 'w242', 'd15'].map((s) => [s, L.roundsFor(sparse, s).map((x) => [x.m[0], x.a, x.b])])),
+  {'w0': [['n', 72, 0], ['k', 89, 109], ['n', 81, 45], ['k', 93, 77], ['n', 63, 27], ['k', 92, 86], ['n', 36, 18], ['k', 90, 85], ['n', 54, 9], ['k', 73, 74]], 'w1': [['k', 110, 82], ['n', 72, 0], ['k', 93, 75], ['n', 9, 45], ['k', 88, 79], ['n', 27, 36], ['k', 80, 84], ['n', 54, 18], ['k', 92, 90], ['n', 81, 63]], 'w8': [['n', 0, 72], ['k', 110, 80], ['n', 54, 9], ['k', 75, 87], ['n', 63, 36], ['k', 77, 83], ['n', 18, 45], ['k', 85, 90], ['n', 108, 99], ['k', 73, 71]], 'w15': [['n', 0, 63], ['k', 73, 100], ['n', 54, 9], ['k', 102, 82], ['n', 45, 18], ['k', 106, 93], ['n', 36, 27], ['k', 90, 86], ['k', 76, 78]], 'w92': [['n', 0, 108], ['k', 74, 97], ['n', 9, 45], ['k', 88, 107], ['n', 36, 81], ['k', 92, 82], ['n', 99, 72], ['k', 85, 79], ['n', 18, 27], ['k', 73, 75]], 'w127': [['n', 81, 18], ['k', 87, 111], ['n', 36, 0], ['k', 92, 72], ['n', 27, 54], ['k', 94, 82], ['n', 9, 45], ['k', 75, 71], ['k', 88, 90]], 'w242': [['n', 72, 0], ['k', 73, 104], ['n', 63, 18], ['k', 96, 81], ['n', 45, 9], ['k', 79, 71], ['n', 54, 36], ['k', 78, 74], ['k', 75, 76]], 'd15': [['k', 98, 74], ['n', 0, 72], ['k', 97, 71], ['n', 18, 54], ['k', 89, 73], ['n', 63, 36], ['k', 80, 85], ['n', 45, 27], ['k', 78, 81], ['n', 9, 99]]});
+// bin/mutwatch, 2026-12-02: `cap *= 2` above survived as a DIFFERS -- 'd15' is the seed that
+// tells a cap widening of 2 from one of 3; none of the w-seeds did, because they were searched
+// for BAND widening and try counts, which the cap's own factor does not move.
+// And the cap's round index is clamped to CLOSE's last entry, so a day with more rounds than
+// CLOSE has entries keeps capping instead of reading past the end: `CLOSE.length - 1` survived
+// as a DIFFERS too. A coarse pool (few distinct values, so the cap decides) at 14 rounds is
+// where rounds 12 and 13 move if that clamp changes.
+{
+  const coarse = { countries: Array.from({ length: N }, (_, i) => [`C${i}`, `C${i}`]), metrics: [{ id: 'net' }, { id: 'urban' }, { id: 'kids' }],
+    values: { net: Array.from({ length: N }, (_, i) => Math.floor(i / 30) * 10), urban: Array.from({ length: N }, (_, i) => 50 + (i % 4)), kids: Array.from({ length: N }, (_, i) => (i % 5) / 2) } };
+  eq('rounds past the end of CLOSE keep its last cap', L.roundsFor(coarse, 'x', 14).map((x) => [x.m[0], x.a, x.b]),
+    [['k', 78, 40], ['n', 11, 99], ['u', 46, 16], ['n', 52, 1], ['k', 13, 2], ['u', 41, 26], ['k', 32, 23], ['n', 82, 97], ['u', 6, 81], ['n', 56, 65], ['k', 118, 24], ['u', 17, 104], ['n', 77, 92], ['k', 9, 93]]);
+}
 
 // --- earlier days (?day=) ----------------------------------------------------------------
 eq('prevDay crosses a month', [L.prevDay('2026-11-01'), L.prevDay('2027-01-01')], ['2026-10-31', '2026-12-31']);
