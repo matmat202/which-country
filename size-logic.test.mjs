@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const S = await import(process.env.SIZE_LOGIC ? pathToFileURL(process.env.SIZE_LOGIC).href : './size-logic.js');
+const CL = await import('./country-logic.js'); // the day machinery the page walks with
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
 let pass = 0, fail = 0;
@@ -94,7 +95,7 @@ let left = 0, bad = [];
 const t0 = new Date('2026-11-03T12:00:00');
 for (let k = 0; k < 365; k++) {
   const day = new Date(t0.getTime() + k * 864e5).toISOString().slice(0, 10);
-  const R = S.roundsFor(CS, day, S.ROUNDS, SP);
+  const R = S.dayRounds(CS, day, SP);
   const traps = R.filter(({ a, b }) => S.isTrap(CS[a], CS[b])).length;
   const ids = R.flatMap(({ a, b }) => [a, b]);
   if (R.length !== 10 || traps !== 7 || new Set(ids).size !== 20) bad.push([day, R.length, traps, new Set(ids).size]);
@@ -159,6 +160,11 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
   const h = createHash('sha256');
   for (let d = '2026-11-03', k = 0; k < 731; k++) { h.update(d + JSON.stringify(S.roundsFor(CS, d, S.ROUNDS, SP))); const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10); }
   eq('two years of tens from launch, unchanged', h.digest('hex'), '6a60aabf058e1f81a60ac9c82d4210cc167ccb5f9d4091094a6cb695f9151f6d');
+  // Every day already served, through the eve of FRESH_FROM, deals as it did: the record re-scores them.
+  const served = [];
+  for (let d = '2026-11-03'; d < '2026-12-03'; d = CL.nextDay(d)) served.push(d);
+  eq('served days: 30, launch to 2026-12-02', [served.length, served.at(-1)], [30, '2026-12-02']);
+  eq('every served day deals as before FRESH_FROM', served.filter((d) => JSON.stringify(S.dayRounds(CS, d, SP)) !== JSON.stringify(S.roundsFor(CS, d, S.ROUNDS, SP))), []);
   eq('pair counts', [SP.traps.length, SP.honest.length], [358, 861]);
   // The record re-scores each finished day. Scored here from the served codes and the raw areas.
   const code = Object.fromEntries(CS.map((c) => [c.code, c]));
@@ -168,6 +174,43 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
   eq('a perfect day scores ten', S.dayScore(CS, '2026-11-09', SERVED['2026-11-09'].split(' ').map((ab) => { const [A, B] = ab.split('/').map((x) => code[x]); return A.t >= B.t ? 0 : 1; }), SP), 10);
   ok('the two pick lists score differently somewhere', ['2026-11-07', '2026-11-10'].some((d) => want(d, lefts) !== want(d, mixed)));
   eq('an unfinished day has no score', [S.dayScore(CS, '2026-11-07', [0, 1, 0], SP), S.dayScore(CS, '2026-11-07', null, SP)], [null, null]);
+}
+
+// --- from 2026-12-03 no pair comes back within two weeks (dayRounds) ---------------------
+// A pair's reveal gives its answer away, and before this 17.6% of a year's rounds repeated a
+// pair from the week before (Germany/Thailand 44 times). Counted here from the deals alone.
+{
+  const { createHash } = await import('node:crypto');
+  const pk = ({ a, b }) => [a, b].sort((x, y) => x - y).join('-');
+  const days = [];
+  for (let d = '2026-11-19'; days.length < 14 + 400; d = CL.nextDay(d)) days.push(d); // 14 served days before the switch
+  const deals = days.map((d) => S.dayRounds(CS, d, SP).map(pk));
+  let rep = 0, total = 0, oldRep = 0, back = [];
+  days.forEach((d, i) => {
+    if (d < '2026-12-03') return;
+    for (const p of deals[i]) { total++; if (deals.slice(i - 14, i).some((x) => x.includes(p))) { rep++; back.push(d + ' ' + p); } }
+  });
+  eq('400 days from 2026-12-03: no pair seen in the 14 days before', [total, rep, back.slice(0, 3)], [4000, 0, []]);
+  // the window does reach back across the switch, into days roundsFor dealt
+  const eve = new Set(deals.slice(0, 14).flat()), first = deals[14];
+  ok('2026-12-03 avoids the 14 served days before it', days[14] === '2026-12-03' && first.every((p) => !eve.has(p)), first);
+  // the same days, dealt without the window, do repeat: the check above is not vacuous
+  const plain = days.map((d) => S.roundsFor(CS, d, S.ROUNDS, SP).map(pk));
+  plain.forEach((ps, i) => { if (i >= 14) for (const p of ps) if (plain.slice(i - 14, i).some((x) => x.includes(p))) oldRep++; });
+  ok('dealt without the window, hundreds would repeat', oldRep > 500, oldRep);
+  ok('and the window still deals often-seen pairs again later', deals.slice(14).flat().length > new Set(deals.slice(14).flat()).size);
+  // order of asking must not matter: a fresh pair set asked for a late day first, then an early one
+  const SP2 = S.pairs(CS);
+  const late = JSON.stringify(S.dayRounds(CS, '2027-06-01', SP2)), early = JSON.stringify(S.dayRounds(CS, '2026-12-10', SP2));
+  eq('a late day asked first deals as when walked to', [late, early], [JSON.stringify(S.dayRounds(CS, '2027-06-01', SP)), JSON.stringify(S.dayRounds(CS, '2026-12-10', SP))]);
+  eq('not a calendar day falls back to its seed', S.dayRounds(CS, '2026-12-32', SP), S.roundsFor(CS, '2026-12-32', S.ROUNDS, SP));
+  eq('practice keys are not dated days', S.dayRounds(CS, 'practice-abc', SP), S.roundsFor(CS, 'practice-abc', S.ROUNDS, SP));
+  // dayScore scores the deal actually served
+  const d = '2026-12-20', R = S.dayRounds(CS, d, SP), best = R.map(({ a, b }) => S.biggerIndex(CS[a].t, CS[b].t));
+  ok('2026-12-20 differs from its unwindowed deal', JSON.stringify(R) !== JSON.stringify(S.roundsFor(CS, d, S.ROUNDS, SP)));
+  eq('a perfect pick of the served 2026-12-20 scores ten', S.dayScore(CS, d, best, SP), 10);
+  const h = createHash('sha256'); for (let i = 14; i < 14 + 365; i++) h.update(days[i] + JSON.stringify(S.dayRounds(CS, days[i], SP)));
+  eq('a year of tens from 2026-12-03, pinned', h.digest('hex'), '69c8fc34959458cdc8ca36ff8ecb4fb40cf8cf986ebf5379f71921b0d2d27a9c');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

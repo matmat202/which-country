@@ -17,7 +17,7 @@ let game = null; // { key, day, practice, past, rounds, picks, showing }
 function start(practice, linked = null) {
   const today = dayKey(), day = linked || today;
   const key = practice ? `practice-${Date.now().toString(36)}` : day;
-  game = { key, day, practice, past: !practice && day < today, ahead: !practice && day > today, rounds: S.roundsFor(CS, key, S.ROUNDS, P), picks: practice ? [] : store.get('wcm:' + day, []) };
+  game = { key, day, practice, past: !practice && day < today, ahead: !practice && day > today, rounds: practice ? S.roundsFor(CS, key, S.ROUNDS, P) : S.dayRounds(CS, day, P), picks: practice ? [] : store.get('wcm:' + day, []) };
   $('daily').hidden = !practice && !game.past && !game.ahead;
   render();
 }

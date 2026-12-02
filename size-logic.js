@@ -3,7 +3,7 @@
 // shapes.json: countries [{name, code, pop, lat, t, m, w, h, d}], most populous first.
 // t is the true area in km², m the area Mercator draws the same outline at (km² at the
 // equator's scale), w/h the drawn size and d the SVG path, both in Mercator km, centred.
-import { hash, rng } from './country-logic.js';
+import { hash, rng, prevDay, nextDay } from './country-logic.js';
 
 export const ROUNDS = 10;
 export const FIRST_DAY = '2026-11-03'; // the Mercator Trap's first ten; ?day= goes back no further
@@ -12,6 +12,8 @@ export const TRUE_GAP = 1.15;     // the truly bigger is at least this much bigg
 export const TRAP_GAP = 1.3;      // a trap's truly smaller one is drawn at least this much bigger
 export const HONEST_MAX = 2.5;    // an honest pair is no walkover
 export const HONEST_LAT = 15;     // and its bigger one sits nearer a pole, so "pick the tropical one" loses
+export const FRESH_FROM = '2026-12-03'; // from this day no pair comes back within FRESH_DAYS (dayRounds)
+export const FRESH_DAYS = 14;
 
 // Every pair worth dealing, each as [bigger, smaller] by true area, split into
 // traps (the smaller is drawn bigger) and honest pairs (the bigger is drawn bigger too).
@@ -34,7 +36,8 @@ const draw = (r, n) => Math.floor(r() * r() * n);
 
 // The day's rounds: {a, b} indexes into countries, in the order shown (either side may be
 // the bigger). HONEST of them are honest pairs at seeded places; no country twice in a day.
-export function roundsFor(cs, seedStr, n = ROUNDS, P = pairs(cs)) {
+// `avoid` (a Set of 'bigger>smaller' keys) skips pairs; without it the deal is the one served before FRESH_FROM.
+export function roundsFor(cs, seedStr, n = ROUNDS, P = pairs(cs), avoid = null) {
   const r = rng(hash('size:' + seedStr));
   const lists = { trap: byFame(P.traps), honest: byFame(P.honest) };
   const slots = Array.from({ length: n }, (_, k) => k);
@@ -46,13 +49,34 @@ export function roundsFor(cs, seedStr, n = ROUNDS, P = pairs(cs)) {
     let pair = null;
     for (let t = 0; t < 4000 && !pair; t++) {
       const p = list[draw(r, list.length)];
-      if (p && !used.has(p[0]) && !used.has(p[1])) pair = p;
+      if (p && !used.has(p[0]) && !used.has(p[1]) && !(avoid && avoid.has(p[0] + '>' + p[1]))) pair = p;
     }
     if (!pair) continue;
     used.add(pair[0]); used.add(pair[1]);
     out.push(r() < 0.5 ? { a: pair[0], b: pair[1] } : { a: pair[1], b: pair[0] });
   }
   return out;
+}
+
+// A dated day's ten as served. Before FRESH_FROM it is roundsFor's; from then on a pair dealt
+// in the FRESH_DAYS before is skipped, since its reveal already gave the answer away (17.6% of
+// a year's rounds repeated a pair from the week before). Each day depends on the days before
+// it, so they are dealt forward from FRESH_FROM and kept, per pair set.
+const dealt = new WeakMap();
+const keyOf = (cs, { a, b }) => (cs[a].t >= cs[b].t ? a + '>' + b : b + '>' + a);
+export function dayRounds(cs, day, P = pairs(cs)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < FRESH_FROM) return roundsFor(cs, day, ROUNDS, P);
+  if (!dealt.has(P)) dealt.set(P, { last: null, keys: [] });
+  const m = dealt.get(P); // keys: one list of pair keys per day, from FRESH_DAYS before FRESH_FROM up to m.last
+  if (!m.last) {
+    for (let d = FRESH_FROM, k = 0; k < FRESH_DAYS; k++) { d = prevDay(d); m.keys.unshift(roundsFor(cs, d, ROUNDS, P).map((r) => keyOf(cs, r))); }
+    m.byDay = new Map();
+  }
+  for (let d = m.last ? nextDay(m.last) : FRESH_FROM; d <= day && !m.byDay.has(day); d = nextDay(d)) {
+    const R = roundsFor(cs, d, ROUNDS, P, new Set(m.keys.slice(-FRESH_DAYS).flat()));
+    m.byDay.set(d, R); m.keys.push(R.map((r) => keyOf(cs, r))); m.last = d;
+  }
+  return m.byDay.get(day) ?? roundsFor(cs, day, ROUNDS, P); // not a calendar day (2026-02-30)
 }
 
 // Which side is truly bigger: 0 (left) or 1 (right).
@@ -94,7 +118,7 @@ export function scales(A, B, w, h, honest) {
 
 // How many of a finished day's picks were right; null if that day's ten is unfinished.
 export function dayScore(cs, day, picks, P = pairs(cs)) {
-  const R = roundsFor(cs, day, ROUNDS, P);
+  const R = dayRounds(cs, day, P);
   if (!picks || picks.length < R.length) return null;
   return R.reduce((n, { a, b }, k) => n + (isRight(cs[a].t, cs[b].t, picks[k]) ? 1 : 0), 0);
 }
