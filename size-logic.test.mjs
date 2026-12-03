@@ -243,8 +243,22 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
   // the same days dealt with only the pair window do pile up: the checks above are not vacuous
   const plain = days.map((d) => seen(S.roundsFor(CS, d, S.ROUNDS, SP)));
   ok('dealt without the cool-down, one country is in over 60% of days', share(plain) > 0.6, share(plain));
-  // when every country is cooling the deal gives way rather than come up short
-  eq('all countries cooling still deals ten', S.roundsFor(CS, '2026-12-05', S.ROUNDS, SP, null, new Set(CS.map((_, i) => i))).length, 10);
+  // When every country is cooling, the deal gives way rather than come up short: the
+  // `t < 2000` half of the loop's guard stops enforcing `cool` for the last 2000 of the
+  // 4000 draws, so a slot that cannot be filled without a cooled country still fills.
+  //
+  // PINNED, not counted. Asserting only `.length === 10` left both mutants of that
+  // threshold alive in mutwatch's 2026-12-03 re-score (`< -> <=` and `2000 -> 2001`,
+  // both DIFFERS, so neither is equivalent): ten pairs come back whichever draw the
+  // hatch opens on, and the length is the one thing the boundary cannot change. The
+  // WHICH is what moves -- off-by-one in the threshold shifts the first unenforced draw
+  // from t=2000 to t=2001 and the whole deal with it. Both mutants give
+  // '97,107 6,113 46,31 ...' against the real '1,63 86,11 116,44 ...'.
+  const allCool = S.roundsFor(CS, '2026-12-05', S.ROUNDS, SP, null, new Set(CS.map((_, i) => i)));
+  eq('all countries cooling still deals ten', allCool.length, 10);
+  eq('...and deals THESE ten: the draw the escape hatch opens on is pinned',
+    allCool.map(({ a, b }) => a + ',' + b).join(' '),
+    '1,63 86,11 116,44 24,18 72,20 76,93 10,113 68,119 17,50 41,122');
   // the day served before the switch is the one players already have
   eq('2026-12-03 deals as served', S.dayRounds(CS, '2026-12-03', SP).map(({ a, b }) => a + ',' + b).join(' '),
     '30,15 16,113 17,51 60,14 107,85 67,110 66,83 101,112 19,39 20,25');
