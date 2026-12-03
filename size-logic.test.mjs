@@ -221,7 +221,33 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
   ok('2026-12-20 differs from its unwindowed deal', JSON.stringify(R) !== JSON.stringify(S.roundsFor(CS, d, S.ROUNDS, SP)));
   eq('a perfect pick of the served 2026-12-20 scores ten', S.dayScore(CS, d, best, SP), 10);
   const h = createHash('sha256'); for (let i = 14; i < 14 + 365; i++) h.update(days[i] + JSON.stringify(S.dayRounds(CS, days[i], SP)));
-  eq('a year of tens from 2026-12-03, pinned', h.digest('hex'), '69c8fc34959458cdc8ca36ff8ecb4fb40cf8cf986ebf5379f71921b0d2d27a9c');
+  eq('a year of tens from 2026-12-03, pinned', h.digest('hex'), 'f21046519018f5c219668b1189b0760d2bf7110d3dd4acb084987ce61f713869'); // re-pinned 2026-12-03: the cool-down re-deals from 12-04
+}
+
+// --- from 2026-12-04 a country sits out the two days after it is dealt (dayRounds) ------------
+// byFame squares the draw, so before this Sweden came up on 77% of days and Norway and Finland
+// on ~70%: a daily player saw the same three countries every week. Counted from the deals alone.
+{
+  const days = [];
+  for (let d = '2026-12-04'; days.length < 400; d = CL.nextDay(d)) days.push(d);
+  const seen = (R) => R.flatMap(({ a, b }) => [a, b]);
+  const deals = days.map((d) => seen(S.dayRounds(CS, d, SP)));
+  const back = [];
+  deals.forEach((cs, i) => { for (const c of cs) for (let k = 1; k <= 2 && i - k >= 0; k++) if (deals[i - k].includes(c)) back.push(days[i] + ' ' + CS[c].name); });
+  eq('400 days from 2026-12-04: no country seen in the 2 days before', [deals.flat().length, back.slice(0, 3)], [8000, []]);
+  // the cool-down reaches back across its own switch, into 2026-12-03's and 12-02's deals
+  const eve = new Set([...seen(S.dayRounds(CS, '2026-12-03', SP)), ...seen(S.dayRounds(CS, '2026-12-02', SP))]);
+  ok('2026-12-04 avoids every country of 12-02 and 12-03', deals[0].every((c) => !eve.has(c)), deals[0].filter((c) => eve.has(c)));
+  const share = (ds) => Math.max(...[...new Set(ds.flat())].map((c) => ds.filter((x) => x.includes(c)).length)) / ds.length;
+  ok('no country in more than a third of days', share(deals) <= 1 / 3 + 1e-9, share(deals));
+  // the same days dealt with only the pair window do pile up: the checks above are not vacuous
+  const plain = days.map((d) => seen(S.roundsFor(CS, d, S.ROUNDS, SP)));
+  ok('dealt without the cool-down, one country is in over 60% of days', share(plain) > 0.6, share(plain));
+  // when every country is cooling the deal gives way rather than come up short
+  eq('all countries cooling still deals ten', S.roundsFor(CS, '2026-12-05', S.ROUNDS, SP, null, new Set(CS.map((_, i) => i))).length, 10);
+  // the day served before the switch is the one players already have
+  eq('2026-12-03 deals as served', S.dayRounds(CS, '2026-12-03', SP).map(({ a, b }) => a + ',' + b).join(' '),
+    '30,15 16,113 17,51 60,14 107,85 67,110 66,83 101,112 19,39 20,25');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

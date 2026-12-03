@@ -14,6 +14,8 @@ export const HONEST_MAX = 2.5;    // an honest pair is no walkover
 export const HONEST_LAT = 15;     // and its bigger one sits nearer a pole, so "pick the tropical one" loses
 export const FRESH_FROM = '2026-12-03'; // from this day no pair comes back within FRESH_DAYS (dayRounds)
 export const FRESH_DAYS = 14;
+export const COOL_FROM = '2026-12-04'; // from this day a country dealt in the COOL_DAYS before sits out (dayRounds)
+export const COOL_DAYS = 2;
 
 // Every pair worth dealing, each as [bigger, smaller] by true area, split into
 // traps (the smaller is drawn bigger) and honest pairs (the bigger is drawn bigger too).
@@ -37,7 +39,8 @@ const draw = (r, n) => Math.floor(r() * r() * n);
 // The day's rounds: {a, b} indexes into countries, in the order shown (either side may be
 // the bigger). HONEST of them are honest pairs at seeded places; no country twice in a day.
 // `avoid` (a Set of 'bigger>smaller' keys) skips pairs; without it the deal is the one served before FRESH_FROM.
-export function roundsFor(cs, seedStr, n = ROUNDS, P = pairs(cs), avoid = null) {
+// `cool` (a Set of country indexes) skips pairs holding one, unless 2000 draws find nothing else.
+export function roundsFor(cs, seedStr, n = ROUNDS, P = pairs(cs), avoid = null, cool = null) {
   const r = rng(hash('size:' + seedStr));
   const lists = { trap: byFame(P.traps), honest: byFame(P.honest) };
   const slots = Array.from({ length: n }, (_, k) => k);
@@ -49,7 +52,8 @@ export function roundsFor(cs, seedStr, n = ROUNDS, P = pairs(cs), avoid = null) 
     let pair = null;
     for (let t = 0; t < 4000 && !pair; t++) {
       const p = list[draw(r, list.length)];
-      if (p && !used.has(p[0]) && !used.has(p[1]) && !(avoid && avoid.has(p[0] + '>' + p[1]))) pair = p;
+      if (p && !used.has(p[0]) && !used.has(p[1]) && !(avoid && avoid.has(p[0] + '>' + p[1]))
+        && !(cool && t < 2000 && (cool.has(p[0]) || cool.has(p[1])))) pair = p;
     }
     if (!pair) continue;
     used.add(pair[0]); used.add(pair[1]);
@@ -73,7 +77,8 @@ export function dayRounds(cs, day, P = pairs(cs)) {
     m.byDay = new Map();
   }
   for (let d = m.last ? nextDay(m.last) : FRESH_FROM; d <= day && !m.byDay.has(day); d = nextDay(d)) {
-    const R = roundsFor(cs, d, ROUNDS, P, new Set(m.keys.slice(-FRESH_DAYS).flat()));
+    const cool = d < COOL_FROM ? null : new Set(m.keys.slice(-COOL_DAYS).flat().flatMap((k) => k.split('>').map(Number)));
+    const R = roundsFor(cs, d, ROUNDS, P, new Set(m.keys.slice(-FRESH_DAYS).flat()), cool);
     m.byDay.set(d, R); m.keys.push(R.map((r) => keyOf(cs, r))); m.last = d;
   }
   return m.byDay.get(day) ?? roundsFor(cs, day, ROUNDS, P); // not a calendar day (2026-02-30)
