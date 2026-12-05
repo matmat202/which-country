@@ -124,6 +124,34 @@ eq('record of nothing', L.record([], 3), { played: 0, avg: 0, dist: [0, 0, 0, 0]
   eq('day score is marked against that day\'s deal', L.dayScore(fake, '2026-10-27', right) === 10, false);
 }
 eq('fits refuses a missing value', L.fits(fake, R, 'net', 3, 4, [0, 1]), false);
+// dayRounds: from COOL_FROM a country is not re-asked a metric from the SEEN_DAYS before, and
+// yesterday's countries sit out. A daily player had seen the number already on 31% of rounds.
+{
+  const clone = () => JSON.parse(JSON.stringify(fake)); // dayRounds keeps its chain per pool object
+  const days = []; for (let d = L.COOL_FROM; days.length < 60; d = L.nextDay(d)) days.push(d);
+  const before = []; for (let d = L.COOL_FROM; before.length < L.SEEN_DAYS; ) { d = L.prevDay(d); before.unshift(d); }
+  const P = clone(), dealt = [...before.map((d) => L.roundsFor(P, d)), ...days.map((d) => L.dayRounds(P, d))];
+  eq('dayRounds: the constants it was measured with', [L.COOL_FROM, L.SEEN_DAYS, L.COOL_DAYS, L.FRESH_TRIES], ['2026-12-07', 14, 1, 3000]);
+  eq('dayRounds: before COOL_FROM it deals roundsFor', ['2026-10-26', '2026-12-03', L.prevDay(L.COOL_FROM), 'practice-x1', '2026-02-30'].map((d) => L.dayRounds(clone(), d)),
+    ['2026-10-26', '2026-12-03', L.prevDay(L.COOL_FROM), 'practice-x1', '2026-02-30'].map((d) => L.roundsFor(fake, d)));
+  ok('dayRounds: from COOL_FROM it is not roundsFor', JSON.stringify(L.dayRounds(clone(), L.COOL_FROM)) !== JSON.stringify(L.roundsFor(fake, L.COOL_FROM)));
+  // This pool is too small for the memory (3 metrics, 120 countries), so the soft fallback
+  // is exercised here: far fresher than without it, and still a full ten in its bands.
+  const stale = (D) => { let re = 0, run = 0; for (let k = L.SEEN_DAYS; k < D.length; k++) {
+    const seen = new Set(D.slice(k - L.SEEN_DAYS, k).flat().flatMap((x) => [x.a + ':' + x.m, x.b + ':' + x.m]));
+    const y = new Set(D[k - 1].flatMap((x) => [x.a, x.b]));
+    for (const x of D[k]) { if (seen.has(x.a + ':' + x.m) || seen.has(x.b + ':' + x.m)) re++; if (y.has(x.a) || y.has(x.b)) run++; } } return [re, run]; };
+  const [re, run] = stale(dealt), [re0, run0] = stale([...before, ...days].map((d) => L.roundsFor(fake, d)));
+  ok('dayRounds re-asks a country\'s metric less than half as often as roundsFor', re0 > 100 && re < re0 / 2, `${re} vs ${re0}`);
+  ok('dayRounds brings back yesterday\'s countries less than a quarter as often', run0 > 100 && run < run0 / 4, `${run} vs ${run0}`);
+  eq('dayRounds: every day a full ten, every round inside its band', dealt.slice(L.SEEN_DAYS).map((D) => D.length === 10 && D.every((x, k) => L.fits(fake, R, x.m, x.a, x.b, L.BANDS[k], L.CLOSE[k]))).filter((b) => !b).length, 0);
+  // A day is the same however the page got there: straight to it, or past it to a later one first.
+  const far = clone(); L.dayRounds(far, days[50]);
+  eq('dayRounds: the same ten whichever day was asked first', [L.dayRounds(far, days[20]), L.dayRounds(far, days[59])], [dealt[L.SEEN_DAYS + 20], dealt[L.SEEN_DAYS + 59]]);
+  const right = dealt[L.SEEN_DAYS + 3].map((x) => L.higherIndex(fake.values[x.m][x.a], fake.values[x.m][x.b]));
+  eq('day score from COOL_FROM marks against dayRounds', L.dayScore(clone(), days[3], right), 10);
+  ok('the page deals dated days with dayRounds', /rounds: L\.dayRounds\(POOL, key\)/.test(readFileSync(here('./app.js'), 'utf8')) && !/L\.roundsFor\(/.test(readFileSync(here('./app.js'), 'utf8')));
+}
 const many = Array.from({ length: 30 }, (_, k) => L.roundsFor(fake, `s${k}`)).flat();
 const sides = many.map((x) => L.higherIndex(fake.values[x.m][x.a], fake.values[x.m][x.b]));
 ok('the higher one is on either side', sides.filter((s) => s === 0).length > 100 && sides.filter((s) => s === 1).length > 100, sides.filter((s) => s === 0).length);
@@ -290,6 +318,18 @@ if (existsSync(poolFile) && existsSync(factFile)) {
     const g = (await import('node:crypto')).createHash('sha256');
     for (const d of days) g.update(d + JSON.stringify(L.roundsFor(L.poolFile(d) === 'data/pool-1.json' ? P1 : P, d)));
     eq('two years of tens as dealt, unchanged', g.digest('hex'), '11cb1086be09714c964356420e7a75caa79d0d23153bec4b3d7a80ebcd50c8bb');
+    // From COOL_FROM the page deals dayRounds (2026-12-05). Every earlier day, as dealt; the
+    // year from the cutover hashed, so a retune has to move this in the same commit.
+    eq('dayRounds before COOL_FROM is the deal as dealt', days.filter((d) => d < L.COOL_FROM).filter((d) => { const p = L.poolFile(d) === 'data/pool-1.json' ? P1 : P; return JSON.stringify(L.dayRounds(p, d)) !== JSON.stringify(L.roundsFor(p, d)); }), []);
+    ok('the cool-down starts on a day not yet served anywhere when it shipped', L.COOL_FROM > '2026-12-06');
+    const fresh = days.filter((d) => d >= L.COOL_FROM).slice(0, 365);
+    const c = (await import('node:crypto')).createHash('sha256');
+    for (const d of fresh) c.update(d + JSON.stringify(L.dayRounds(P, d)));
+    eq('a year of tens from COOL_FROM, unchanged', c.digest('hex'), 'ff4b0e2f0f00895ce23e3eb79a5f540e79b9cf4ab260da384e1db530db98f319');
+    eq('shipped: a year from COOL_FROM, full tens', fresh.filter((d) => L.dayRounds(P, d).length !== 10), []);
+    const seenIn = (d) => { const s = new Set(); for (let k = 0, e = d; k < L.SEEN_DAYS; k++) { e = L.prevDay(e); for (const x of L.dayRounds(P, e)) s.add(x.a + ':' + x.m).add(x.b + ':' + x.m); } return s; };
+    eq('shipped: no country two days running, a year from COOL_FROM', fresh.filter((d) => { const y = new Set(L.dayRounds(P, L.prevDay(d)).flatMap((x) => [x.a, x.b])); return L.dayRounds(P, d).some((x) => y.has(x.a) || y.has(x.b)); }), []);
+    eq('shipped: no country re-asked a metric within SEEN_DAYS, a year from COOL_FROM', fresh.flatMap((d) => { const s = seenIn(d); return L.dayRounds(P, d).filter((x) => s.has(x.a + ':' + x.m) || s.has(x.b + ':' + x.m)).map((x) => d + ' ' + x.m); }), []);
   }
 } else ok('shipped: site/data/pool.json and test/facts.json exist (run build.py, test/facts.py)', false);
 

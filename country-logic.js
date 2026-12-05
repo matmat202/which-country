@@ -111,7 +111,10 @@ export function metricOrder(ids, r, n = ROUNDS) {
 
 // The day's rounds: {m, a, b} with a and b indexes into pool.countries, in the order shown.
 // No country appears twice in a day. A band nothing fits widens until something does.
-export function roundsFor(pool, seedStr, n = ROUNDS) {
+// `seen` (a Set of 'country:metric') and `cool` (a Set of country indexes) are dayRounds'
+// memory of the days before; each is skipped for the first FRESH_TRIES draws of a band, so
+// a band keeps its difficulty over freshness. Without them the deal is the one served before COOL_FROM.
+export function roundsFor(pool, seedStr, n = ROUNDS, seen = null, cool = null) {
   const r = rng(hash(seedStr));
   const R = ranks(pool);
   const N = pool.countries.length;
@@ -127,6 +130,8 @@ export function roundsFor(pool, seedStr, n = ROUNDS) {
       for (let t = 0; t < 4000 && !pair; t++) {
         const i = draw(r, N), j = draw(r, N);
         if (i === j || used.has(i) || used.has(j)) continue;
+        if (t < FRESH_TRIES && seen && (seen.has(i + ':' + id) || seen.has(j + ':' + id))) continue;
+        if (t < FRESH_TRIES && cool && (cool.has(i) || cool.has(j))) continue;
         if (fits(pool, R, id, i, j, [lo, hi], cap)) pair = r() < 0.5 ? [i, j] : [j, i];
       }
       lo /= 2; hi = Math.min(1, hi * 2); cap *= 2;
@@ -136,6 +141,33 @@ export function roundsFor(pool, seedStr, n = ROUNDS) {
     out.push({ m: id, a: pair[0], b: pair[1] });
   }
   return out;
+}
+
+// A dated day's ten as served. Before COOL_FROM it is roundsFor's; from then on a country
+// is not asked the same metric it was asked in the SEEN_DAYS before (its number was on the
+// screen: 31% of rounds re-asked one within a week), and a country dealt in the COOL_DAYS
+// before sits out (India was on 63% of days). Each day depends on the days before it, so
+// days are dealt forward from COOL_FROM and kept, per pool. `pool` is poolFile(day)'s.
+export const COOL_FROM = '2026-12-07';
+export const SEEN_DAYS = 14;
+export const COOL_DAYS = 1;
+export const FRESH_TRIES = 3000;
+const dealt = new WeakMap();
+export function dayRounds(pool, day) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < COOL_FROM) return roundsFor(pool, day);
+  if (!dealt.has(pool)) {
+    const m = { last: null, days: [], byDay: new Map() }; // days: [[country, metric], ...] per day, oldest first
+    for (let d = COOL_FROM, k = 0; k < SEEN_DAYS; k++) { d = prevDay(d); m.days.unshift(roundsFor(pool, d)); }
+    dealt.set(pool, m);
+  }
+  const m = dealt.get(pool);
+  for (let d = m.last ? nextDay(m.last) : COOL_FROM; d <= day && !m.byDay.has(day); d = nextDay(d)) {
+    const seen = new Set(m.days.slice(-SEEN_DAYS).flat().flatMap((x) => [x.a + ':' + x.m, x.b + ':' + x.m]));
+    const cool = new Set(m.days.slice(m.days.length - COOL_DAYS).flat().flatMap((x) => [x.a, x.b]));
+    const R = roundsFor(pool, d, ROUNDS, seen, cool);
+    m.byDay.set(d, R); m.days.push(R); m.last = d;
+  }
+  return m.byDay.get(day) ?? roundsFor(pool, day); // not a calendar day (2026-02-30)
 }
 
 // Which side is higher: 0 (left) or 1 (right). A tie never gets picked, but counts as right.
@@ -264,7 +296,7 @@ export function record(scores, n = ROUNDS) {
 // How many of a finished day's picks were right; null if that day's ten is unfinished.
 // `pool` must be the one that day was dealt from (poolFile(day)).
 export function dayScore(pool, day, picks) {
-  const R = roundsFor(pool, day);
+  const R = dayRounds(pool, day);
   if (!picks || picks.length < R.length) return null;
   return R.reduce((n, x, k) => n + (isRight(pool.values[x.m][x.a], pool.values[x.m][x.b], picks[k]) ? 1 : 0), 0);
 }

@@ -22,7 +22,7 @@ async function start(practice, linked = null) {
   try { POOL = await loadPool(L.poolFile(key)); } catch (e) { fail(e); return; }
   M = Object.fromEntries(POOL.metrics.map((m) => [m.id, m]));
   $('count').textContent = POOL.countries.length.toLocaleString('en-US');
-  game = { key, day, practice, past: !practice && day < today, ahead: !practice && day > today, rounds: L.roundsFor(POOL, key), picks: practice ? [] : store.get('wc:' + day, []) };
+  game = { key, day, practice, past: !practice && day < today, ahead: !practice && day > today, rounds: L.dayRounds(POOL, key), picks: practice ? [] : store.get('wc:' + day, []) };
   $('daily').hidden = !practice && !game.past && !game.ahead;
   render();
 }
