@@ -333,5 +333,43 @@ if (existsSync(poolFile) && existsSync(factFile)) {
   }
 } else ok('shipped: site/data/pool.json and test/facts.json exist (run build.py, test/facts.py)', false);
 
+// --- the cool-down's own bounds (bin/mutwatch, 2026-12-05) ------------------------------
+// Six survivors sat on dayRounds and on roundsFor's seen/cool arms reading `same`. They were
+// unjudged, not equivalent: test/equiv-sweep.mjs called neither, so the mutant and the
+// original both ran zero lines of them. The checks above do not reach the bounds either, and
+// not for want of days -- over the SHIPPED pool the freshness filter is thin, so the draw
+// loop finds a pair within a few tries and never comes near FRESH_TRIES, and every day it is
+// asked for is a real calendar day. Only a saturated exclusion set and a non-date key get
+// there. COOL_FROM is 2026-12-07, so this closed before the branch dealt its first real day.
+{
+  const NS = 120, CS = Array.from({ length: NS }, (_, i) => [`C${i}`, `C${i}`]);
+  const spool = () => ({ countries: CS, metrics: [{ id: 'net' }, { id: 'urban' }, { id: 'kids' }],
+    values: { net: CS.map((_, i) => Math.floor(i / 30) * 10), urban: CS.map((_, i) => 50 + (i % 4)), kids: CS.map((_, i) => (i % 5) / 2) } });
+  const cool = new Set(), seen = new Set();
+  for (let i = 0; i < NS - 1; i++) { cool.add(i); for (const m of ['net', 'urban', 'kids']) seen.add(i + ':' + m); }
+  // 119 of 120 countries sitting out: no fresh pair exists at all, so a full ten can only be
+  // dealt by the try count passing the bound and the filter switching itself off.
+  const one = L.roundsFor(spool(), '2026-12-09', 10, null, cool);
+  eq('a saturated cool-down is given up on, not left undealt', one.length, 10);
+  ok('giving up means cooled countries are dealt after all', one.some((x) => cool.has(x.a) || cool.has(x.b)));
+  // The pin is what kills a move of the bound itself. It is deliberately NOT written in
+  // terms of FRESH_TRIES: a boundary check whose input is the constant moves with the mutant
+  // and can never fail. Measured 2026-12-05: `t < FRESH_TRIES` as `<=` moves this hash.
+  const q = (await import('node:crypto')).createHash('sha256');
+  for (const d of ['2026-12-09', '2026-12-10', '2026-12-11'])
+    for (const [sa, co] of [[null, cool], [seen, null], [seen, cool]])
+      q.update(d + JSON.stringify(L.roundsFor(spool(), d, 10, sa, co)));
+  eq('the try bound decides a saturated deal, unchanged', q.digest('hex'),
+     '3e8105b24b84aae20676f40aab28d9ffd9186d16d6fee7bdc4672e6ec2ad0d62');
+  // A key past COOL_FROM that is not a calendar day: dayRounds deals forward until it passes
+  // the key, never records it, and falls back. `d <= day && !m.byDay.has(day)` is the only
+  // thing that stops that loop -- weakened to `||` it never terminates, so this check kills
+  // that mutant by hanging (bin/mutate counts a timeout as killed). Keep the assertion on
+  // the RESULT as well, so it is a real check and not just a liveness probe.
+  const odd = L.dayRounds(spool(), '2027-02-30');
+  eq('a non-date key past the cool-down still returns a deal', odd.length, 10);
+  eq('and that deal is the unfiltered one for that key', odd, L.roundsFor(spool(), '2027-02-30'));
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
