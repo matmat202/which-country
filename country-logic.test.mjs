@@ -146,6 +146,17 @@ eq('hard/easy by share right, not count', L.hardEasy({ a: { right: 3, of: 5 }, b
 eq('hard/easy: a tie goes to the one asked more', L.hardEasy({ a: { right: 1, of: 3 }, b: { right: 2, of: 6 }, c: { right: 4, of: 4 }, d: { right: 3, of: 3 } }),
   { hard: { id: 'b', right: 2, of: 6 }, easy: { id: 'c', right: 4, of: 4 } });
 eq('hard/easy: then by id', L.hardEasy({ z: { right: 0, of: 3 }, y: { right: 0, of: 3 }, x: { right: 3, of: 3 } }).hard.id, 'y');
+// ...and the id tie-break in the direction that can actually fail. The {z,y,x} case above
+// passes even when the comparator's last arm always says "a first": the entries arrive in
+// DESCENDING id order, and insertion sort asks compare(later, earlier), so "a first" happens
+// to keep the order that sorting by id would have produced anyway. Only a tied pair arriving
+// in ASCENDING id order distinguishes them, and it does so at each end separately
+// (bin/mutwatch, 2026-12-06: `a[0] -> a[1]` @L319c114 survived the whole suite while the
+// equivalence sweep called it DIFFERS).
+eq('hard/easy: by id, tie arriving in ascending id order (hard end)',
+  L.hardEasy({ a: { right: 1, of: 3 }, b: { right: 1, of: 3 }, c: { right: 3, of: 3 } }).hard.id, 'a');
+eq('hard/easy: by id, tie arriving in ascending id order (easy end)',
+  L.hardEasy({ a: { right: 0, of: 3 }, b: { right: 3, of: 3 }, c: { right: 3, of: 3 } }).easy.id, 'b');
 eq('hard/easy: asked fewer than TALLY_MIN times is not judged', L.hardEasy({ a: { right: 0, of: L.TALLY_MIN - 1 }, b: { right: 1, of: 3 }, c: { right: 3, of: 3 } }).hard.id, 'b');
 eq('hard/easy: exactly TALLY_MIN times is judged', L.hardEasy({ a: { right: 0, of: 3 }, b: { right: 1, of: 3 }, c: { right: 3, of: 3 } }).hard.id, 'a');
 eq('TALLY_MIN is 3', L.TALLY_MIN, 3);
