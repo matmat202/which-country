@@ -174,10 +174,11 @@ function drawRecord(score) {
     const picks = store.get('wc:' + d, null);
     if (picks && picks.length >= L.ROUNDS) days.push([d, picks]);
   }
-  Promise.all(days.map(([d, picks]) => loadPool(L.poolFile(d)).then((pool) => L.dayScore(pool, d, picks))))
+  Promise.all(days.map(([d, picks]) => loadPool(L.poolFile(d)).then((pool) => [pool, d, picks])))
     .then((all) => {
       if (game !== g) return; // a practice ten started meanwhile
-      const r = L.record(all.filter((s) => s != null), g.rounds.length);
+      const r = L.record(all.map(([pool, d, picks]) => L.dayScore(pool, d, picks)).filter((s) => s != null), g.rounds.length);
+      $('metline').textContent = L.hardEasyLine(L.hardEasy(L.metricTally(all)), (id) => M[id].what);
       const best = L.bestStreak(store.get('wc:days', []));
       $('recline').textContent = `${r.played} played · average ${r.avg.toFixed(1)} · best streak ${best}`;
       const top = Math.max(1, ...r.dist);

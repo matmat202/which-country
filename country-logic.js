@@ -293,6 +293,40 @@ export function record(scores, n = ROUNDS) {
   return { played, avg: Math.round(avg * 10) / 10, dist };
 }
 
+// Which numbers fool this player: per metric, how many of its rounds were right over every
+// finished daily ten. `days` is [[pool, day, picks], ...], each pool the one that day was
+// dealt from; an unfinished day is skipped.
+export function metricTally(days) {
+  const t = {};
+  for (const [pool, day, picks] of days) {
+    const D = dayRounds(pool, day);
+    if (!picks || picks.length < D.length) continue;
+    D.forEach((x, k) => {
+      const c = (t[x.m] ??= { right: 0, of: 0 });
+      c.of++;
+      if (isRight(pool.values[x.m][x.a], pool.values[x.m][x.b], picks[k])) c.right++;
+    });
+  }
+  return t;
+}
+
+// The hardest and the easiest metric, each asked at least `min` times. Lower share right is
+// harder; a tie goes to the one asked more (more evidence), then to the id. Null until two
+// eligible metrics differ, so one lucky ten does not call anything hard.
+export const TALLY_MIN = 3;
+export function hardEasy(tally, min = TALLY_MIN) {
+  const e = Object.entries(tally).filter(([, c]) => c.of >= min);
+  const by = (sign) => (a, b) => sign * (a[1].right * b[1].of - b[1].right * a[1].of) || b[1].of - a[1].of || (a[0] < b[0] ? -1 : 1);
+  if (!e.length) return null; // one eligible metric is its own hardest and easiest: null below
+  const [hard] = e.slice().sort(by(1)), [easy] = e.slice().sort(by(-1));
+  if (hard[1].right * easy[1].of === easy[1].right * hard[1].of) return null;
+  return { hard: { id: hard[0], ...hard[1] }, easy: { id: easy[0], ...easy[1] } };
+}
+export function hardEasyLine(he, what) {
+  if (!he) return '';
+  return `Hardest for you: ${what(he.hard.id)} (${he.hard.right} of ${he.hard.of} right). Easiest: ${what(he.easy.id)} (${he.easy.right} of ${he.easy.of}).`;
+}
+
 // How many of a finished day's picks were right; null if that day's ten is unfinished.
 // `pool` must be the one that day was dealt from (poolFile(day)).
 export function dayScore(pool, day, picks) {

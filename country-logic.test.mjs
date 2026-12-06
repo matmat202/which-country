@@ -123,6 +123,38 @@ eq('record of nothing', L.record([], 3), { played: 0, avg: 0, dist: [0, 0, 0, 0]
   eq('day score: unfinished is null', [L.dayScore(fake, '2026-10-26', right.slice(0, -1)), L.dayScore(fake, '2026-10-26', null)], [null, null]);
   eq('day score is marked against that day\'s deal', L.dayScore(fake, '2026-10-27', right) === 10, false);
 }
+// metricTally / hardEasy: which numbers fool this player, over every finished ten.
+{
+  const d1 = '2026-10-26', d2 = '2026-10-27', R1 = L.dayRounds(fake, d1), R2 = L.dayRounds(fake, d2);
+  const hi = (x) => L.higherIndex(fake.values[x.m][x.a], fake.values[x.m][x.b]);
+  // day 1 all right; day 2 wrong on its first three rounds (a non-tie flips; picks are 0/1)
+  const p1 = R1.map(hi), p2 = R2.map((x, k) => (k < 3 ? 1 - hi(x) : hi(x)));
+  const want = {};
+  for (const [R, p] of [[R1, p1], [R2, p2]]) R.forEach((x, k) => {
+    const c = (want[x.m] ??= { right: 0, of: 0 }); c.of++;
+    if (fake.values[x.m][x.a] === fake.values[x.m][x.b] || hi(x) === p[k]) c.right++;
+  });
+  const got = L.metricTally([[fake, d1, p1], [fake, d2, p2], [fake, '2026-10-28', p1.slice(0, 9)], [fake, '2026-10-29', null]]);
+  eq('tally: per metric right/of, counted independently', got, want);
+  eq('tally: 20 rounds from two finished tens, the unfinished skipped', Object.values(got).reduce((n, c) => n + c.of, 0), 20);
+  eq('tally: three wrong', Object.values(got).reduce((n, c) => n + c.of - c.right, 0), 3);
+  ok('tally is marked against each day\'s own deal', JSON.stringify(L.metricTally([[fake, d2, p1]])) !== JSON.stringify(L.metricTally([[fake, d1, p1]])));
+  eq('tally of nothing', L.metricTally([]), {});
+}
+eq('hard/easy by share right, not count', L.hardEasy({ a: { right: 3, of: 5 }, b: { right: 2, of: 3 }, c: { right: 9, of: 10 } }),
+  { hard: { id: 'a', right: 3, of: 5 }, easy: { id: 'c', right: 9, of: 10 } });
+eq('hard/easy: a tie goes to the one asked more', L.hardEasy({ a: { right: 1, of: 3 }, b: { right: 2, of: 6 }, c: { right: 4, of: 4 }, d: { right: 3, of: 3 } }),
+  { hard: { id: 'b', right: 2, of: 6 }, easy: { id: 'c', right: 4, of: 4 } });
+eq('hard/easy: then by id', L.hardEasy({ z: { right: 0, of: 3 }, y: { right: 0, of: 3 }, x: { right: 3, of: 3 } }).hard.id, 'y');
+eq('hard/easy: asked fewer than TALLY_MIN times is not judged', L.hardEasy({ a: { right: 0, of: L.TALLY_MIN - 1 }, b: { right: 1, of: 3 }, c: { right: 3, of: 3 } }).hard.id, 'b');
+eq('hard/easy: exactly TALLY_MIN times is judged', L.hardEasy({ a: { right: 0, of: 3 }, b: { right: 1, of: 3 }, c: { right: 3, of: 3 } }).hard.id, 'a');
+eq('TALLY_MIN is 3', L.TALLY_MIN, 3);
+eq('hard/easy: null when every eligible metric scores alike', L.hardEasy({ a: { right: 2, of: 4 }, b: { right: 3, of: 6 }, c: { right: 0, of: 1 } }), null);
+eq('hard/easy: null with one eligible metric', L.hardEasy({ a: { right: 0, of: 5 }, b: { right: 1, of: 2 } }), null);
+eq('hard/easy: null on nothing', L.hardEasy({}), null);
+eq('hard/easy line', L.hardEasyLine({ hard: { id: 'co2', right: 2, of: 6 }, easy: { id: 'pop', right: 7, of: 7 } }, (id) => ({ co2: 'CO₂ emissions per person', pop: 'Population' })[id]),
+  'Hardest for you: CO₂ emissions per person (2 of 6 right). Easiest: Population (7 of 7).');
+eq('hard/easy line is empty when nothing is judged', L.hardEasyLine(null, String), '');
 eq('fits refuses a missing value', L.fits(fake, R, 'net', 3, 4, [0, 1]), false);
 // dayRounds: from COOL_FROM a country is not re-asked a metric from the SEEN_DAYS before, and
 // yesterday's countries sit out. A daily player had seen the number already on 31% of rounds.
