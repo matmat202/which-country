@@ -221,7 +221,7 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
   ok('2026-12-20 differs from its unwindowed deal', JSON.stringify(R) !== JSON.stringify(S.roundsFor(CS, d, S.ROUNDS, SP)));
   eq('a perfect pick of the served 2026-12-20 scores ten', S.dayScore(CS, d, best, SP), 10);
   const h = createHash('sha256'); for (let i = 14; i < 14 + 365; i++) h.update(days[i] + JSON.stringify(S.dayRounds(CS, days[i], SP)));
-  eq('a year of tens from 2026-12-03, pinned', h.digest('hex'), 'f21046519018f5c219668b1189b0760d2bf7110d3dd4acb084987ce61f713869'); // re-pinned 2026-12-03: the cool-down re-deals from 12-04
+  eq('a year of tens from 2026-12-03, pinned', h.digest('hex'), 'c59a308899b4b6877087a55ec5ef461b0e43df24c9fcb5e4c044359a756309cf'); // re-pinned 2026-12-07: refPairs re-deals from 12-09 (12-03..12-08 pinned below)
 }
 
 // --- from 2026-12-04 a country sits out the two days after it is dealt (dayRounds) ------------
@@ -262,6 +262,50 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
   // the day served before the switch is the one players already have
   eq('2026-12-03 deals as served', S.dayRounds(CS, '2026-12-03', SP).map(({ a, b }) => a + ',' + b).join(' '),
     '30,15 16,113 17,51 60,14 107,85 67,110 66,83 101,112 19,39 20,25');
+}
+
+// --- from 2026-12-09 the published areas must agree (refPairs) --------------------------------
+// The outlines are what the game measures, and Natural Earth's put Morocco at 592,000 km²
+// (with part of Western Sahara; 446,550 recognised) and Somalia at 486,000 (without
+// Somaliland; 637,657), so honest rounds said Ukraine and Botswana beat Somalia.
+{
+  const { createHash } = await import('node:crypto');
+  const c = (name, t, r) => ({ name, code: name, t, m: t, lat: 0, w: 10, h: 10, r });
+  // the edges: REF_GAP and REF_OFF both "at most"/"at least", and no r is no deal
+  eq('an outline just inside REF_OFF either way is dealt; past it, or with no r, is not',
+    [c('a', 1150, 1000), c('b', 851, 1000), c('c', 1151, 1000), c('d', 849, 1000), c('e', 1000), c('f', 1000, 0)].map(S.outlineTrue),
+    [true, true, false, false, false, false]);
+  const pair = (rBig) => { const W = [c('big', rBig, rBig), c('small', 1000, 1000)], Q = S.refPairs(W, { traps: [[0, 1]], honest: [[0, 1]] }); return [Q.traps.length, Q.honest.length]; };
+  eq('published areas exactly REF_GAP apart deal; closer, or the wrong way, do not',
+    [pair(1050), pair(1049), pair(999), pair(3000)], [[1, 1], [0, 0], [0, 0], [1, 1]]);
+  // the outline gate alone: the order is right both times, one outline is 30% off
+  eq('a far-off outline is refused even when the order is right',
+    [S.refPairs([c('big', 2000, 2000), c('small', 1000, 1000)], { traps: [[0, 1]], honest: [] }).traps.length,
+     S.refPairs([c('big', 2000, 2000), c('small', 1000, 1300)], { traps: [[0, 1]], honest: [] }).traps.length,
+     S.refPairs([c('big', 2000, 2600), c('small', 1000, 1000)], { traps: [[0, 1]], honest: [] }).traps.length],
+    [1, 0, 0]);
+  // the shipped figures
+  const by = Object.fromEntries(CS.map((x) => [x.name, x]));
+  eq('published areas of the outlines that disagree', ['Morocco', 'Somalia', 'Ukraine', 'Albania', 'Solomon Islands'].map((n) => by[n].r), [446550, 637657, 603550, 28750, 28446]);
+  ok('every country has a published area', CS.every((x) => x.r > 0), CS.filter((x) => !(x.r > 0)).map((x) => x.name));
+  eq('not dealt from REF_FROM: the outlines over 15% off', CS.filter((x) => !S.outlineTrue(x)).map((x) => x.name).sort(), ['Ireland', 'Morocco', 'New Caledonia', 'Somalia']);
+  const RP = S.refPairs(CS, SP);
+  eq('pair counts once checked', [RP.traps.length, RP.honest.length], [339, 816]);
+  // a year and more of days from the switch: every dealt pair is one the published areas back
+  const days = [];
+  for (let d = S.REF_FROM; days.length < 400; d = CL.nextDay(d)) days.push(d);
+  const wrong = (R) => R.filter(({ a, b }) => { const [A, B] = CS[a].t >= CS[b].t ? [CS[a], CS[b]] : [CS[b], CS[a]]; return !(S.outlineTrue(A) && S.outlineTrue(B) && A.r >= S.REF_GAP * B.r); });
+  const bad = days.flatMap((d) => wrong(S.dayRounds(CS, d, SP)).map(({ a, b }) => d + ' ' + CS[a].name + '/' + CS[b].name));
+  eq('400 days from REF_FROM: no pair the published areas disagree with', bad.slice(0, 3), []);
+  // the same days dealt from every pair do hold some: the check above is not vacuous
+  const before = days.flatMap((d) => wrong(S.roundsFor(CS, d, S.ROUNDS, SP)));
+  ok('dealt from every pair, dozens would be wrong', before.length > 30, before.length);
+  ok('and those 400 days are still full tens of seven traps', days.every((d) => { const R = S.dayRounds(CS, d, SP); return R.length === 10 && R.filter(({ a, b }) => S.isTrap(CS[a], CS[b])).length === 7; }));
+  // the eve and before are untouched: 12-03 to 12-08, hashed from the code before the switch
+  const h = createHash('sha256');
+  for (let d = '2026-12-03'; d < S.REF_FROM; d = CL.nextDay(d)) h.update(d + JSON.stringify(S.dayRounds(CS, d, SP)));
+  eq('2026-12-03 to 12-08 deal as before REF_FROM', h.digest('hex'), 'df7593d1c788a59a9c6ae1ef46fb75a78b77731939a15bdf1dc3cb4ac33c1bce');
+  eq('REF_FROM is a day no time zone had reached when it shipped', S.REF_FROM, '2026-12-09');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

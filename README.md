@@ -18,7 +18,8 @@ the one that is really bigger, then watch both redrawn at their true area. Seven
 day's ten are traps, where the country drawn bigger is really smaller (Finland and Japan,
 Sweden and Chad). The other three are honest, so "always pick the one nearer the equator"
 loses. Outlines are [Natural Earth](https://www.naturalearthdata.com/) 1:110m (public
-domain). Both areas come from the same outline, so they're shown to two figures.
+domain). Both areas come from the same outline, so they're shown to two figures. A pair is dealt only when the countries' published areas
+(World Bank) agree on which is bigger, so a coarse or disputed outline can't flip an answer.
 
 ## One number (the story)
 

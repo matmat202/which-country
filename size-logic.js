@@ -31,6 +31,25 @@ export function pairs(cs) {
   return { traps, honest };
 }
 
+// From REF_FROM a pair is dealt only if the published areas (`r`, fetch_areas.py) agree on
+// the bigger, by REF_GAP at least, and neither outline is more than REF_OFF off its own
+// published area. The outlines are what the game measures, but Natural Earth draws Morocco
+// with part of Western Sahara (+33%) and Somalia without Somaliland (-24%): "Ukraine is
+// bigger than Somalia" was dealt as honest, and Albania beat the Solomon Islands by 19% on
+// outlines that are 0.5% apart in print. A country with no `r` is not dealt.
+export const REF_FROM = '2026-12-09';
+export const REF_GAP = 1.05;
+export const REF_OFF = 0.15;
+export const outlineTrue = (c) => Math.abs(c.t / c.r - 1) <= REF_OFF; // no r: NaN, never dealt
+const checked = new WeakMap();
+export function refPairs(cs, P = pairs(cs)) {
+  if (!checked.has(P)) {
+    const ok = ([a, b]) => outlineTrue(cs[a]) && outlineTrue(cs[b]) && cs[a].r >= REF_GAP * cs[b].r;
+    checked.set(P, { traps: P.traps.filter(ok), honest: P.honest.filter(ok) });
+  }
+  return checked.get(P);
+}
+
 // Lean toward the well-known: a pair's fame is its less famous country's place in the
 // population order, and squaring a uniform draw puts the median pick a quarter of the way down.
 const byFame = (list) => list.slice().sort((p, q) => Math.max(...p) - Math.max(...q) || p[0] - q[0] || p[1] - q[1]);
@@ -78,7 +97,7 @@ export function dayRounds(cs, day, P = pairs(cs)) {
   }
   for (let d = m.last ? nextDay(m.last) : FRESH_FROM; d <= day && !m.byDay.has(day); d = nextDay(d)) {
     const cool = d < COOL_FROM ? null : new Set(m.keys.slice(-COOL_DAYS).flat().flatMap((k) => k.split('>').map(Number)));
-    const R = roundsFor(cs, d, ROUNDS, P, new Set(m.keys.slice(-FRESH_DAYS).flat()), cool);
+    const R = roundsFor(cs, d, ROUNDS, d < REF_FROM ? P : refPairs(cs, P), new Set(m.keys.slice(-FRESH_DAYS).flat()), cool);
     m.byDay.set(d, R); m.keys.push(R.map((r) => keyOf(cs, r))); m.last = d;
   }
   return m.byDay.get(day) ?? roundsFor(cs, day, ROUNDS, P); // not a calendar day (2026-02-30)
