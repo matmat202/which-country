@@ -116,6 +116,13 @@ export function fmtArea(km2) {
   return s >= 1e6 ? `${num(s / 1e6, s >= 1e7 ? 0 : 1)} million km²` : `${num(s)} km²`;
 }
 
+// The published total beside the outline's own area, when the outline is more than
+// 1/PRINT_OFF (5%) off it: Yemen's outline measures 460,000 km2 and a player who looks it up
+// finds 527,968. The round still compares outlines (that is what is drawn); this only says
+// where the two figures part. Integers, so the edge is reachable: t and r are whole km2.
+export const PRINT_OFF = 20;
+export const published = (c) => (c.r && Math.abs(c.t - c.r) * PRINT_OFF > c.r ? `published ${fmtArea(c.r)}` : '');
+
 export function times(x) {
   return x >= 1.95 ? `${num(x, x >= 10 ? 0 : 1)} times` : `${num(Math.round((x - 1) * 100))}%`;
 }

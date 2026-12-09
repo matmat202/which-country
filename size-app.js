@@ -78,10 +78,11 @@ function drawRound(k, answered) {
     const el = btns[i];
     el.querySelector('b').textContent = c.name;
     el.querySelector('.lat').textContent = answered ? S.fmtArea(c.t) : '';
+    el.querySelector('.pub').textContent = answered ? S.published(c) : '';
     el.disabled = answered;
     el.classList.toggle('right', answered && big === i);
     el.classList.toggle('wrong', answered && game.picks[k] === i && !S.isRight(A.t, B.t, i));
-    el.setAttribute('aria-label', answered ? `${c.name}: ${S.fmtArea(c.t)}` : c.name);
+    el.setAttribute('aria-label', answered ? `${c.name}: ${S.fmtArea(c.t)}${S.published(c) ? `, ${S.published(c)}` : ''}` : c.name);
   });
   // Drawn as Mercator first; on answer, redrawn at true area (animated only when just answered).
   drawShapes(A, B, false, false);

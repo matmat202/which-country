@@ -286,6 +286,12 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
     [1, 0, 0]);
   // the shipped figures
   const by = Object.fromEntries(CS.map((x) => [x.name, x]));
+  // the card's published line: shown only past 5% either way, never with no r
+  eq('the published area is shown past 5% off, either way, and not at or inside it',
+    [c('a', 1051, 1000), c('b', 1050, 1000), c('c', 949, 1000), c('d', 950, 1000), c('e', 1000), c('f', 1000, 0), c('g', 460000, 527968)].map(S.published),
+    ['published 1,000 km²', '', 'published 1,000 km²', '', '', '', 'published 530,000 km²']);
+  eq('the shipped cards that carry a published area', CS.filter((x) => S.published(x)).length, 29);
+  eq('Yemen and Serbia print their published areas', ['Yemen', 'Serbia', 'Sweden'].map((n) => S.published(by[n])), ['published 530,000 km²', 'published 88,000 km²', '']);
   eq('published areas of the outlines that disagree', ['Morocco', 'Somalia', 'Ukraine', 'Albania', 'Solomon Islands'].map((n) => by[n].r), [446550, 637657, 603550, 28750, 28446]);
   ok('every country has a published area', CS.every((x) => x.r > 0), CS.filter((x) => !(x.r > 0)).map((x) => x.name));
   eq('not dealt from REF_FROM: the outlines over 15% off', CS.filter((x) => !S.outlineTrue(x)).map((x) => x.name).sort(), ['Ireland', 'Morocco', 'New Caledonia', 'Somalia']);
@@ -306,6 +312,34 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
   for (let d = '2026-12-03'; d < S.REF_FROM; d = CL.nextDay(d)) h.update(d + JSON.stringify(S.dayRounds(CS, d, SP)));
   eq('2026-12-03 to 12-08 deal as before REF_FROM', h.digest('hex'), 'df7593d1c788a59a9c6ae1ef46fb75a78b77731939a15bdf1dc3cb4ac33c1bce');
   eq('REF_FROM is a day no time zone had reached when it shipped', S.REF_FROM, '2026-12-09');
+
+  // The window the reference check came too late for. REF_FROM filters days from 12-09 on;
+  // 2026-11-03..12-08 were dealt from every pair and stay replayable via ?day=, so whatever
+  // is wrong in them is still reachable. Counted in DECISION units -- not how far an area
+  // is off, but how often the published figures answer the round the other way than the
+  // game marks right -- that window holds exactly one, and it is the case the gate above
+  // was written for. SAY IT PLAINLY, because the next reader will find the contradiction
+  // and otherwise spend a session rediscovering it: that round IS WRONG. Natural Earth
+  // draws Morocco with part of Western Sahara, so its outline (592,487) beats Thailand's
+  // (511,935) while the published areas run the other way (446,550 against 513,115), and
+  // the card says "Morocco is 1.2x bigger: 590,000 km2 to 510,000 km2". It is KEPT, not
+  // missed. Fixing it is what costs too much: refusing that pair re-deals
+  // 2026-12-03 onward through the FRESH/COOL chain and rewrites tens already played. Named
+  // here so a refetch of data/areas.json that turns a second round cannot land unnoticed.
+  const flipped = (lo, n) => {
+    const out = [];
+    for (let d = lo, k = 0; n ? k < n : d < S.REF_FROM; k++, d = CL.nextDay(d))
+      for (const { a, b } of S.dayRounds(CS, d, SP)) {
+        const [A, B] = CS[a].t >= CS[b].t ? [CS[a], CS[b]] : [CS[b], CS[a]];
+        if (!(A.r > B.r)) out.push(d + ' ' + A.name + '>' + B.name);
+      }
+    return out;
+  };
+  eq('before REF_FROM one round is answered the other way by the published areas',
+    flipped(S.FIRST_DAY, 0), ['2026-12-03 Morocco>Thailand']);
+  // the same predicate over the days the gate does cover: 0 here is the gate working, and
+  // the line above proves the predicate can fire, so neither reading is vacuous
+  eq('from REF_FROM none are', flipped(S.REF_FROM, 400), []);
 }
 
 console.log(`${pass} passed, ${fail} failed`);

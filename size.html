@@ -99,6 +99,7 @@ footer{font-size:12px;color:var(--ink-2);line-height:1.5;margin:18px 2px 8px}
 .maps b{font-size:18px;line-height:1.2}
 .maps .lat{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;min-height:1.2em}
 .maps button.a .lat{color:var(--a)}.maps button.b .lat{color:var(--b)}
+.maps .pub{font-size:12px;color:var(--ink-2);min-height:1.2em;margin-top:-4px}
 .maps .key{font-size:11px;color:var(--ink-3)}
 .mode{font-size:13px;text-align:center;margin:-6px 0 10px;color:var(--ink-2)}
 @media (max-width:480px){.maps b{font-size:16px}.maps .key{display:none}}
@@ -114,8 +115,8 @@ footer{font-size:12px;color:var(--ink-2);line-height:1.5;margin:18px 2px 8px}
   <h2 class="q">Which is really bigger?</h2>
   <p class="mode" id="mode">As Mercator draws them</p>
   <div class="maps" id="pick">
-    <button type="button" class="a" data-i="0"><svg viewBox="0 0 200 200" role="img"><g class="t"><g class="s"><path></path></g></g></svg><b></b><span class="lat"></span><span class="key">← or 1</span></button>
-    <button type="button" class="b" data-i="1"><svg viewBox="0 0 200 200" role="img"><g class="t"><g class="s"><path></path></g></g></svg><b></b><span class="lat"></span><span class="key">→ or 2</span></button>
+    <button type="button" class="a" data-i="0"><svg viewBox="0 0 200 200" role="img"><g class="t"><g class="s"><path></path></g></g></svg><b></b><span class="lat"></span><span class="pub"></span><span class="key">← or 1</span></button>
+    <button type="button" class="b" data-i="1"><svg viewBox="0 0 200 200" role="img"><g class="t"><g class="s"><path></path></g></g></svg><b></b><span class="lat"></span><span class="pub"></span><span class="key">→ or 2</span></button>
   </div>
   <p class="out" id="out"></p>
   <div class="go"><button type="button" id="next" hidden>Next</button></div>
@@ -141,7 +142,7 @@ footer{font-size:12px;color:var(--ink-2);line-height:1.5;margin:18px 2px 8px}
   The Mercator projection keeps shapes but swells area away from the equator: at 60° every country is drawn four times
   its size. Most web maps use it. Seven of each day's ten are traps, where the one drawn bigger is really smaller; three are not.
   Outlines: <a href="https://www.naturalearthdata.com/">Natural Earth</a> 1:110m (public domain). Both areas are measured
-  from the outline shown, so they are rounded to two figures; far-off islands (Hawaii, French Guiana) are left out.
+  from the outline shown, so they are rounded to two figures; far-off islands (Hawaii, French Guiana) are left out. Where an outline is more than 5% off the published total, the card shows that too.
   A pair is dealt only when the <a href="https://data.worldbank.org/indicator/AG.SRF.TOTL.K2">published areas</a> agree on which is bigger, so a coarse or disputed outline (Morocco, Somalia) cannot flip an answer.
   The <span id="count">150</span> countries of 20,000 km² or more. A new ten every day at your midnight; everyone gets the same ten.
   Add <code>?day=2026-11-03</code> to the address to play any earlier day. Nothing leaves your browser. Also: <a href="./">Which Country?</a>, the daily ten from Our World in Data.
