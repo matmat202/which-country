@@ -46,6 +46,9 @@ eq('honest verdict', S.verdict(C('Canada', 9.9e6, 4e7, 60), C('Brazil', 8.5e6, 9
 // Scales: one px/km for both, the larger box fills; honest rescales by sqrt(t/m).
 const [sk, sn] = S.scales(K, N, 100, 100, false);
 eq('one scale for both, fitted to the taller', [sk, sn], [100 / 80, 100 / 80]);
+// and fitted to the wider when width binds: every box above is taller than the frame is
+// wide for it, so a broken width term went unseen (mutwatch DIFFERS, 2026-12-11)
+eq('fitted to the wider when width binds', S.scales({ ...K, w: 200, h: 50 }, { ...N, w: 40, h: 40 }, 100, 100, false), [0.5, 0.5]);
 const [hk, hn] = S.scales(K, N, 100, 100, true);
 ok('honest: drawn areas in the ratio of true areas', Math.abs((hk * hk * K.m) / (hn * hn * N.m) - K.t / N.t) < 1e-9, `${hk} ${hn}`);
 ok('honest: the biggest drawn still fits', Math.max(hk * K.w, hk * K.h, hn * N.w * 1, hn * N.h) <= 100 + 1e-9 && Math.max(hk * K.h, hn * N.h, hk * K.w, hn * N.w) > 99.9);
@@ -125,6 +128,8 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
   eq('honest at exactly HONEST_MAX and HONEST_LAT', codes(S.pairs([c('big', 2500, 2000, -45), c('small', 1000, 1000, 30)])), ['', '0>1']);
   eq('drawn the same size is neither', codes(S.pairs([c('big', 2500, 1000, 60), c('small', 1000, 1000, 0)])), ['', '']);
   eq('drawn 1.2x bigger, short of a trap, is neither', codes(S.pairs([c('big', 2500, 1000, 60), c('small', 1000, 1200, 0)])), ['', '']);
+  // equal drawn sizes: the product is 0, no trap; a ratio would divide by 0 and call it one
+  ok('equal drawn sizes are no trap either way', !S.isTrap(c('a', 1, 5, 0), c('b', 2, 5, 0)) && !S.isTrap(c('a', 2, 5, 0), c('b', 1, 5, 0)));
   ok('equal areas are no trap, nor is a small same-way gap', !S.isTrap(c('a', 5, 9, 0), c('b', 5, 1, 0)) && !S.isTrap(c('a', 1.5, 2, 0), c('b', 1, 1, 0)));
   eq('a tie goes to the left', [S.biggerIndex(7, 7), S.verdict(c('Left', 7, 7, 0), c('Right', 7, 7, 0)).startsWith('Left is')], [0, true]);
   // too few countries: rounds go missing (all 90 of these days are short), and how the search
