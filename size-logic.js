@@ -123,6 +123,11 @@ export function fmtArea(km2) {
 export const PRINT_OFF = 20;
 export const published = (c) => (c.r && Math.abs(c.t - c.r) * PRINT_OFF > c.r ? `published ${fmtArea(c.r)}` : '');
 
+// The end-screen recap's figure for one country: the outline's area, and the published one in
+// brackets where the card printed it. Without it the recap read "Ukraine 570,000 km²" (603,550
+// in print) on a screen players copy and screenshot, after the card had said otherwise.
+export const recapArea = (c) => (published(c) ? `${fmtArea(c.t)} (${published(c)})` : fmtArea(c.t));
+
 export function times(x) {
   return x >= 1.95 ? `${num(x, x >= 10 ? 0 : 1)} times` : `${num(Math.round((x - 1) * 100))}%`;
 }

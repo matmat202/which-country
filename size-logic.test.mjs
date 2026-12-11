@@ -293,6 +293,11 @@ ok('"nearer the equator" scores at most 8 of 10', naive.filter(Boolean).length /
   eq('the shipped cards that carry a published area', CS.filter((x) => S.published(x)).length, 29);
   eq('Yemen and Serbia print their published areas', ['Yemen', 'Serbia', 'Sweden'].map((n) => S.published(by[n])), ['published 530,000 km²', 'published 88,000 km²', '']);
   eq('published areas of the outlines that disagree', ['Morocco', 'Somalia', 'Ukraine', 'Albania', 'Solomon Islands'].map((n) => by[n].r), [446550, 637657, 603550, 28750, 28446]);
+  eq('the recap carries the published area where the card does, and only there',
+    [c('a', 1051, 1000), c('b', 1050, 1000), c('e', 1000)].map(S.recapArea).concat(['Ukraine', 'Sweden'].map((n) => S.recapArea(by[n]))),
+    ['1,100 km² (published 1,000 km²)', '1,100 km²', '1,000 km²', '570,000 km² (published 600,000 km²)', '450,000 km²']);
+  ok('every shipped recap figure starts with the outline area and adds exactly the card line',
+    CS.every((x) => S.recapArea(x) === S.fmtArea(x.t) + (S.published(x) ? ` (${S.published(x)})` : '')));
   ok('every country has a published area', CS.every((x) => x.r > 0), CS.filter((x) => !(x.r > 0)).map((x) => x.name));
   eq('not dealt from REF_FROM: the outlines over 15% off', CS.filter((x) => !S.outlineTrue(x)).map((x) => x.name).sort(), ['Ireland', 'Morocco', 'New Caledonia', 'Somalia']);
   const RP = S.refPairs(CS, SP);

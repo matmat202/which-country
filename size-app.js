@@ -145,7 +145,7 @@ function drawEnd() {
     mk.setAttribute('aria-label', m[k] ? 'right' : 'wrong');
     const [h, l] = S.biggerIndex(A.t, B.t) === 0 ? [A, B] : [B, A];
     const t = document.createElement('span'); t.className = 't'; t.textContent = `${h.name} over ${l.name}${S.isTrap(A, B) ? ' (trap)' : ''}`;
-    const d = document.createElement('span'); d.className = 'd'; d.textContent = `${S.fmtArea(h.t)} vs ${S.fmtArea(l.t)}`;
+    const d = document.createElement('span'); d.className = 'd'; d.textContent = `${S.recapArea(h)} vs ${S.recapArea(l)}`;
     li.append(mk, t, d);
     return li;
   }));
