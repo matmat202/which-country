@@ -57,6 +57,13 @@ eq('metric order, pinned (the shuffle and the no-repeat rotation)', [L.metricOrd
 eq('the bands, as designed', L.BANDS, [[0.5, 1], [0.4, 0.8], [0.3, 0.6], [0.24, 0.48], [0.18, 0.38], [0.12, 0.3], [0.08, 0.22], [0.05, 0.16], [0.03, 0.11], [0.012, 0.07]]);
 eq('pop: a billion is the first "billion"', [L.fmt('pop', 1e9), L.fmt('pop', 999.4e6), L.fmt('pop', 1e8), L.fmt('pop', 99.94e6)], ['1.00 billion', '999 million', '100 million', '99.9 million']);
 eq('a tie: the first named is "higher"', [L.higherIndex(5, 5), L.verdict({ id: 'net' }, 'A', 5, 'B', 5)], [0, 'A: 5%. B: 5%. 0 percentage points higher.']);
+// A ratio is taken between the numbers as shown too (2026-12-13): 365 days held 445 ratio
+// verdicts a player could not reproduce from the card, e.g. 2.6 vs 1.9 tonnes "42% higher".
+eq('shown: the card back as a number', [L.shown('gdp', 35512), L.shown('pop', 1424900000), L.shown('pop', 45140000), L.shown('co2', 0.04123), L.shown('kids', 6.0123)],
+  [35500, 1.42e9, 45.1e6, 0.041, 6.01]);
+eq('ratio gaps from the shown numbers', [L.gap('co2', 2.63, 1.85), L.gap('pop', 1424900000, 45140000), L.gap('gdp', 12960, 8154), L.gap('pop', 100.4e6, 18.14e6)],
+  ['37% higher', '31 times as high', '60% higher', '5.5 times as high']);
+eq('a ratio gap of two numbers that look the same says nothing', [L.gap('co2', 2.64, 2.56), L.gap('gdp', 1000.9, 999.6)], ['', '']);
 eq('times: 1.95 is the first "times as high", and lo = 1 is not zero', [L.times(19.5, 10), L.times(19.49, 10), L.times(5, 1)], ['2.0 times as high', '95% higher', '5.0 times as high']);
 eq('missedDay reaches FIRST_DAY itself, and no further', [L.missedDay('2026-10-27', () => false), L.missedDay('2026-10-27', (d) => d !== '2026-10-26'), L.missedDay('2026-10-26', () => false)],
   ['2026-10-26', '2026-10-26', null]);
@@ -299,6 +306,20 @@ if (existsSync(poolFile) && existsSync(factFile)) {
   // Read off ourworldindata.org by eye, 2026-10-26.
   ok('shipped: Japan outlives Nigeria, India outnumbers the US, Qatar out-emits Niger',
     P.values.life[at.JPN] > P.values.life[at.NGA] && P.values.pop[at.IND] > P.values.pop[at.USA] && P.values.co2[at.QAT] > 100 * P.values.co2[at.NER]);
+  {
+    // every ratio verdict of a year of served days, recomputed from the card's text by this
+    // test's own reading of it (not L.shown): the player's sum and the page agree
+    const read = (t) => parseFloat(t.replace(/[$,]/g, '')) * (/billion/.test(t) ? 1e9 : /million/.test(t) ? 1e6 : 1);
+    let n = 0, bad = [];
+    for (let d = '2026-12-13', k = 0; k < 365; k++, d = L.nextDay(d)) for (const x of L.dayRounds(P, d)) {
+      if (['net', 'urban', 'life', 'age'].includes(x.m)) continue;
+      const [a, b] = [P.values[x.m][x.a], P.values[x.m][x.b]], [hi, lo] = a >= b ? [a, b] : [b, a];
+      const h = read(L.fmt(x.m, hi)), l = read(L.fmt(x.m, lo)), r = h / l;
+      const want = r >= 1.95 ? `${(r >= 10 ? Math.round(r) : Math.round(r * 10) / 10).toLocaleString('en-US', { minimumFractionDigits: r >= 10 ? 0 : 1 })} times as high` : `${Math.round((r - 1) * 100)}% higher`;
+      n++; if (L.gap(x.m, hi, lo) !== want) bad.push(`${d} ${L.fmt(x.m, hi)} vs ${L.fmt(x.m, lo)}: ${L.gap(x.m, hi, lo)}`);
+    }
+    ok(`shipped: ${n} ratio verdicts in a year agree with the shown numbers`, n > 1500 && !bad.length, bad.slice(0, 3).join('; '));
+  }
   const days = Array.from({ length: 120 }, (_, k) => L.roundsFor(P, `2026-11-${k}`));
   eq('shipped: 120 days of full tens', days.every((d) => d.length === 10), true);
   eq('shipped: no pair shows the same number', days.flat().filter((x) => L.fmt(x.m, P.values[x.m][x.a]) === L.fmt(x.m, P.values[x.m][x.b])).length, 0);

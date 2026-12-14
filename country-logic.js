@@ -184,9 +184,21 @@ export function times(hi, lo) {
 // A share or a span of years reads best as a gap in its own unit: 92% against 80% is
 // "12 percentage points higher", which "15% higher" passes off as 15 points. The gap is
 // taken between the numbers as shown, so the player's own subtraction agrees with it.
+// The number a player reads off the card, back as a number: "$35,500" -> 35500, "1.42 billion"
+// -> 1.42e9. The ratio is taken between these, not the raw values: 2.6 against 1.9 tonnes is
+// 37% higher, and the raw 2.63/1.85 said 42%, which a player checking it could not reproduce.
+export function shown(id, v) {
+  const s = fmt(id, v);
+  const k = / billion/.test(s) ? 1e9 : / million/.test(s) ? 1e6 : 1;
+  return parseFloat(s.replace(/[$,]/g, '')) * k;
+}
+
 export function gap(id, hi, lo) {
   const unit = { net: 'percentage points higher', urban: 'percentage points higher', life: 'years longer', age: 'years older' }[id];
-  if (!unit) return times(hi, lo);
+  if (!unit) {
+    const h = shown(id, hi), l = shown(id, lo);
+    return h > l ? times(h, l) : '';
+  }
   const d = parseFloat(fmt(id, hi)) - parseFloat(fmt(id, lo));
   return id === 'net' || id === 'urban' ? `${num(d)} ${d === 1 ? 'percentage point higher' : unit}` : `${num(d, 1)} ${unit}`;
 }
