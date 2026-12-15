@@ -176,7 +176,9 @@ export function isRight(va, vb, pick) { return va === vb || higherIndex(va, vb) 
 
 export function times(hi, lo) {
   if (lo <= 0) return '';
-  const x = hi / lo;
+  // Rounded to 9 places so a ratio the player can check by hand (20.7 / 6.0 = 3.45) is not
+  // shown as 3.4 because the float quotient is 3.4499999999999997 (land-review, 2026-12-15).
+  const x = Math.round((hi / lo) * 1e9) / 1e9;
   if (x >= 1.95) return `${num(x, x >= 10 ? 0 : 1)} times as high`;
   return `${num(Math.round((x - 1) * 100))}% higher`;
 }

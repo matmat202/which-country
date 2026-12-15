@@ -435,5 +435,6 @@ if (existsSync(poolFile) && existsSync(factFile)) {
   eq('and that deal is the unfiltered one for that key', odd, L.roundsFor(spool(), '2027-02-30'));
 }
 
+eq('times: a hand-checkable ratio is not shaved by float error (20.7 / 6.0 = 3.45 -> 3.5)', [L.times(20.7, 6), L.gap('co2', 20.7, 6.0)], ['3.5 times as high', '3.5 times as high']);
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
